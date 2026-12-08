@@ -370,14 +370,11 @@ export function mountGame(host, bridge, context = {}) {
         }
 
         const head = snake[0];
-        const nextX = head.x + direction.x;
-        const nextY = head.y + direction.y;
-
-        // Wall collision
-        if (nextX < 0 || nextX >= GRID_COLS || nextY < 0 || nextY >= GRID_ROWS) {
-            triggerCrash();
-            return;
-        }
+        // Wrap-around arena: leaving one edge re-enters from the opposite
+        // edge on the same grid cell. Collisions (self, food) are resolved
+        // against the wrapped coordinates below.
+        const nextX = (head.x + direction.x + GRID_COLS) % GRID_COLS;
+        const nextY = (head.y + direction.y + GRID_ROWS) % GRID_ROWS;
 
         const willEatNormal = Boolean(food && food.x === nextX && food.y === nextY);
         const willEatBonus = Boolean(bonusFood && bonusFood.x === nextX && bonusFood.y === nextY);
@@ -586,8 +583,14 @@ export function mountGame(host, bridge, context = {}) {
         for (let i = snake.length - 1; i >= 0; i--) {
             const curr = snake[i];
             const prev = prevSnake[i] || curr;
-            const drawX = prev.x + (curr.x - prev.x) * interp;
-            const drawY = prev.y + (curr.y - prev.y) * interp;
+            // A segment that wrapped across the arena edge jumps by almost the
+            // full board width/height; interpolating that delta would draw a
+            // streak across the arena, so snap it to its wrapped cell instead.
+            const wrapped = Math.abs(curr.x - prev.x) > 1 || Math.abs(curr.y - prev.y) > 1;
+            const fromX = wrapped ? curr.x : prev.x;
+            const fromY = wrapped ? curr.y : prev.y;
+            const drawX = fromX + (curr.x - fromX) * interp;
+            const drawY = fromY + (curr.y - fromY) * interp;
 
             const pad = i === 0 ? cellSize * 0.06 : cellSize * 0.11;
             const x = drawX * cellSize + pad;
