@@ -24,15 +24,15 @@ Seluruh game wajib mematuhi spesifikasi produk dan UI pada:
 | Urutan | Judul | Slug | Engine Wajib | Kategori |
 |---|---|---|---|---|
 | 1 | Snake Reloaded | `snake-reloaded` | Vanilla JS + HTML5 Canvas | Arcade |
-| 2 | Brain Battle | `brain-battle` | Vanilla JS + DOM | Quiz |
+| 2 | Dungeon Escape | `dungeon-escape` | Phaser.js 3.80.1 | Adventure |
 | 3 | Pixel Jumper | `pixel-jumper` | Phaser.js 3.80.1 | Arcade |
-| 4 | Space Defender | `space-defender` | Phaser.js 3.80.1 | Action |
-| 5 | Gem Match | `gem-match` | Vanilla JS + DOM/CSS | Puzzle |
-| 6 | Dungeon Escape | `dungeon-escape` | Phaser.js 3.80.1 | Adventure |
+| 4 | Gem Match | `gem-match` | Vanilla JS + DOM/CSS | Puzzle |
+| 5 | Space Defender | `space-defender` | Phaser.js 3.80.1 | Action |
+| 6 | Brain Battle | `brain-battle` | Vanilla JS + DOM/CSS | Quiz |
 
-**Status implementasi:** Snake Reloaded (Phase 4.1), Dungeon Escape (Phase 4.2), Pixel Jumper (Phase 4.3), Gem Match (Phase 4.4), dan Space Defender (Phase 4.5) sudah playable. Brain Battle (Phase 4.6) menunggu fase implementasinya.
+**Status implementasi:** Snake Reloaded (Phase 4.1), Dungeon Escape (Phase 4.2), Pixel Jumper (Phase 4.3), Gem Match (Phase 4.4), Space Defender (Phase 4.5), dan Brain Battle (Phase 4.6) sudah playable.
 
-### Catatan Integrasi Phaser & DOM Game pada Play Shell (Phase 4.2–4.5)
+### Catatan Integrasi Phaser & DOM Game pada Play Shell (Phase 4.2–4.6)
 
 - `game-bridge.js` memanggil `event.preventDefault()` untuk `Arrow*` dan `Space` saat game berstatus `playing` agar halaman tidak menggulir. Phaser `KeyboardManager` mengabaikan event yang sudah `defaultPrevented`, sehingga game Phaser **tidak boleh** hanya mengandalkan `this.input.keyboard.addKeys()` untuk tombol tersebut.
 - Solusi yang dipakai Dungeon Escape dan Pixel Jumper: modul memasang listener `window` `keydown`/`keyup` sendiri untuk pergerakan (`Arrow`/`WASD`) dan aksi/lompat (`Space`/`J`), lalu membersihkan state tombol saat pause, blur, restart, dan shutdown.
@@ -41,6 +41,22 @@ Seluruh game wajib mematuhi spesifikasi produk dan UI pada:
 - Gem Match (Phase 4.4) menggunakan `engine => 'dom'`, `use_phaser => false`, dan `aspect_ratio => '1 / 1'` di `games/gem-match/index.php` dengan board 8×8 Vanilla JS + DOM/SVG + CSS GPU-composited (`translate3d`), Pointer Events terpadu untuk klik/drag/tap/swipe, keyboard navigasi grid, 5 level progresif, Web Audio lokal, serta kalibrasi batas skor `config/games.php` (`max_score=250000`, `max_score_per_second=1000`).
 - Space Defender (Phase 4.5) memakai Phaser 3.80.1 dengan view `960×720` (`aspect_ratio => '4 / 3'`), input keyboard `WASD`/`Arrow` + `Space` serta virtual joystick + tombol Fire multi-touch. Overlap grup-vs-sprite Phaser memberi argumen sprite lebih dulu, sehingga callback collision membaca objek dari argumen kedua. Aset prosedural, Web Audio, wave/power-up terpusat di `public/assets/games/space-defender/`, dan batas skor ada di `config/games.php` (`max_score=500000`, `max_score_per_second=600`).
 
+### Brain Battle (Phase 4.6)
+
+- **Runtime:** `games/brain-battle/index.php` + `public/assets/games/brain-battle/` (`game.js`, `brain-view.js`, `questions.js`, `skills.js`, `brain-audio.js`, `game.css`); `engine => 'dom'`, `use_phaser => false`, `aspect_ratio => '4 / 3'`, shared `mountGame(host, bridge, context)` + Play Shell + Game Bridge. Tidak menambah API, schema, identitas, anti-cheat, atau scoring baru.
+- **Gameplay:** endless multi-choice; 4 pilihan diacak; kategori All Themes, Science, Technology, Gaming, General Knowledge, History, Geography; 3 hearts; 10s per pertanyaan; countdown 3s hanya sebelum pertanyaan pertama; correct answers advance immediately; streak & multiplier x1.0/x1.1/x1.25/x1.5; jawaban terkunci setelah pick pertama diterima; pause/blur/visibility; reduced motion.
+- **Bank soal:** **359 pertanyaan validated offline**, unique ID, kategori/difficulty/answer/explanation. Distribusi: Science 56, Technology 60, Gaming 60, General Knowledge 60, History 58, Geography 65. Deck shuffle per session; tidak ada repeat per sesi sebelum pool habis; filter per kategori; deterministic fallback setelah exhaustion; localStorage hanya menyimpan recent-question IDs `pg_brain_recent_questions_v1`, bukan identitas/skor. Penambahan soal memakai validator `validateQuestionBank()`.
+- **Scoring:** correct `remainingSeconds = min(10, max(0, floor(remainingMs/1000)))`; `base = 100 + 10 × remainingSeconds`; `total = Math.round(base × streakMultiplier × doubleMultiplier)`. Wrong/timeout = 0 point; tanpa proteksi satu heart hilang (Heart Guard dapat membloknya); score naik pada correct, Revive replay correct, dan Lucky Bonus instant. Bridge `scoreUpdated`, `gameOver`, duration, `play_nonce`, anti-replay/anti-cheat existing; `config/games.php` `brain-battle` max_score 50,000 + max_score_per_second 2,000.
+- **Skills (reward chest setiap 5-streak, max availability/no unlimited stacking):**
+  1. **Double Points** — kali 2 untuk correct selama 5 question; re-award refresh.
+  2. **Streak Guard** — lindungi reset streak satu kali; heart tetap hilang.
+  3. **Heart Guard** — blok satu heart loss wrong/timeout; streak tetap reset kecuali Streak Guard.
+  4. **Revive** — pada fatal heart loss restore 1 heart; pilih hingga 3 previously answered question; replay correct +500; wrong/timeout akhiri run; Revive dikonsumsi; revive replay tidak dilindungi guard.
+  5. **Time Freeze** — next question freeze timer 3s; re-award refresh; actual freeze countdown + pause-aware.
+  6. **Lucky Bonus** — instant +250, tidak di-multiplier.
+  7. **Second Chance** — next question satu wrong pick boleh diubah; timer tetap; no extension; expire setelah resolve/wrong/fatal.
+- **Audio/UI:** bright pixel arena; pixel icons; theme cards; score/hearts/streak/skill chips; correct/incorrect/timeout/life-loss/streak/milestone/chest/skill/revive/game-over effects; Web Audio gesture unlock; shared mute persisted `pg_audio_muted` (+ `pg_brain_battle_muted`); responsive 320/390/820/1440; touch target minimal; keyboard `1`–`4`, `A`–`D`, arrows/Home/End, Enter/Space, Escape/pause + shared controls; mouse/tap.
+
 ---
 
 ## 2. Hasil Audit Infrastruktur Saat Ini (Pra-Phase 4)
@@ -48,7 +64,7 @@ Seluruh game wajib mematuhi spesifikasi produk dan UI pada:
 Pemeriksaan terhadap codebase setelah selesainya Phase 3.1–3.7 menghasilkan temuan berikut:
 
 1. **Struktur `games/` & Proteksi `.htaccess` (Sudah Aktif)**
-   - Enam direktori game sudah tersedia di `games/<slug>/`; `games/snake-reloaded/`, `games/dungeon-escape/`, `games/pixel-jumper/`, `games/gem-match/`, dan `games/space-defender/` kini berisi entry `index.php`, sedangkan `brain-battle/` masih berisi `.gitkeep`.
+   - Enam direktori game sudah tersedia di `games/<slug>/`; `games/snake-reloaded/`, `games/dungeon-escape/`, `games/pixel-jumper/`, `games/gem-match/`, `games/space-defender/`, dan `games/brain-battle/` kini berisi entry `index.php`.
    - Root `.htaccess` meneruskan URL non-file `/games/{slug}` dan `/games/{slug}/play` ke front controller `index.php`, serta memblokir akses langsung ke file fisik di dalam `games/` dengan status `403`.
    - `games/.htaccess` mematikan `Options -Indexes`, mengaktifkan `DirectorySlash Off` (mencegah redirect 301 otomatis pada `/games/{slug}`), dan menolak akses HTTP langsung (`403`) ke seluruh ekstensi file (`.php`, `.js`, `.css`, `.json`, gambar, audio).
    - **Konsekuensi arsitektural:** Browser **tidak boleh** memuat file JS/CSS/gambar/audio langsung dari URL `/games/<slug>/...`. Seluruh aset statis game yang harus diunduh browser wajib ditempatkan di `public/assets/games/<slug>/`, sedangkan kode entry PHP server-side berada di `games/<slug>/index.php`.
