@@ -17,10 +17,24 @@ $titleText = $heading ?? 'Who are you, Player?';
 $subtitleText = $subheading ?? 'Pick a nickname to create your guest profile — no email or password needed.';
 ?>
 <section class="player-hero player-hero--onboarding" aria-labelledby="onboarding-title">
-    <div class="container">
+    <div class="el-decor-layer" aria-hidden="true">
+        <span class="el-sprite player-hero__sun el-sprite--drift el-sprite--hide-mobile">
+            <?= function_exists('pg_pixel_svg') ? pg_pixel_svg('light-sun') : '' ?>
+        </span>
+        <span class="el-sprite player-hero__spark-1 el-sprite--twinkle el-sprite--hide-mobile">
+            <?= function_exists('pg_pixel_svg') ? pg_pixel_svg('light-spark') : '' ?>
+        </span>
+        <span class="el-sprite player-hero__beam el-sprite--float-slow el-sprite--hide-tablet">
+            <?= function_exists('pg_pixel_svg') ? pg_pixel_svg('light-beam') : '' ?>
+        </span>
+    </div>
+    <div class="container player-hero__container">
         <div class="onboarding-grid">
-            <div class="surface-card onboarding-card">
-                <span class="eyebrow">Guest Identity</span>
+            <div class="surface-card onboarding-card px-frame" data-hero-anim>
+                <span class="el-badge">
+                    <span class="el-badge__dot" aria-hidden="true"></span>
+                    <span>Light Realm // Guest Identity</span>
+                </span>
                 <h1 id="onboarding-title" class="heading-section onboarding-card__title"><?= e($titleText) ?></h1>
                 <p class="text-lead onboarding-card__desc"><?= e($subtitleText) ?></p>
 

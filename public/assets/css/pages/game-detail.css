@@ -1,12 +1,31 @@
 /* ==========================================================================
-   Playground Game Detail Styles (Phase 3.3)
+   Playground Game Detail Styles — ELEMENT 2: WATER THEME
+   Colors: #2878F0 (Primary), #20D9E8 (Secondary), #A5F3FC (Accent)
    ========================================================================== */
 
 /* 1. Hero */
 .detail-hero {
-    padding-block: var(--space-8) var(--space-12);
+    position: relative;
+    overflow: hidden;
+    padding-top: var(--space-8);
     background-image: var(--gradient-hero-surface);
-    border-bottom: 1px solid var(--color-border);
+}
+
+.detail-hero__container {
+    position: relative;
+    z-index: 1;
+    padding-bottom: var(--space-10);
+}
+
+.detail-hero__bubbles {
+    top: 20px;
+    right: 28px;
+    opacity: 0.65;
+}
+
+.detail-hero__wave {
+    position: relative;
+    z-index: 1;
 }
 
 .detail-breadcrumb {
@@ -14,25 +33,28 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
-    margin-bottom: var(--space-8);
-    font-size: var(--text-body-sm);
+    margin-bottom: var(--space-6);
+    font-family: var(--font-pixel-ui);
+    font-size: 0.74rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
     color: var(--color-muted);
 }
 
 .detail-breadcrumb a {
     color: var(--color-muted);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-bold);
     transition: color var(--transition-fast);
 }
 
 .detail-breadcrumb a:hover,
 .detail-breadcrumb a:focus-visible {
-    color: var(--color-primary);
+    color: var(--el-accent);
 }
 
 .detail-breadcrumb [aria-current="page"] {
-    color: var(--color-text);
-    font-weight: var(--weight-semibold);
+    color: var(--el-accent);
+    font-weight: var(--weight-bold);
     overflow-wrap: anywhere;
 }
 
@@ -42,7 +64,7 @@
 
 .detail-hero__grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
     align-items: center;
     gap: var(--space-10);
 }
@@ -51,9 +73,9 @@
     position: relative;
     aspect-ratio: 16 / 10;
     overflow: hidden;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-xl);
-    background: var(--gradient-purple-violet);
+    border: 2px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-alt);
     box-shadow: var(--shadow-lg);
 }
 
@@ -75,16 +97,8 @@
 }
 
 .detail-media__badges .badge {
-    background-color: rgba(255, 255, 255, 0.94);
-    box-shadow: var(--shadow-sm);
-}
-
-.detail-media__badges .badge--secondary {
-    color: var(--color-secondary-text);
-}
-
-.detail-media__badges .badge--neutral {
-    color: var(--color-text);
+    background-color: rgba(7, 19, 36, 0.92);
+    box-shadow: 2px 2px 0 var(--el-shadow-color);
 }
 
 .detail-summary {
@@ -96,11 +110,13 @@
 }
 
 .detail-title {
-    font-size: clamp(2.25rem, 1.5rem + 2.6vw, 3.5rem);
+    font-family: var(--font-pixel);
+    font-size: clamp(2.15rem, 1.5rem + 2.5vw, 3.4rem);
     font-weight: var(--weight-bold);
     line-height: var(--leading-tight);
     letter-spacing: var(--tracking-tight);
     color: var(--color-text);
+    text-shadow: 4px 4px 0 var(--el-shadow-color);
     overflow-wrap: anywhere;
 }
 
@@ -134,8 +150,8 @@
 }
 
 .detail-section--soft {
-    background-color: var(--color-surface);
-    border-block: 1px solid var(--color-border);
+    background-color: var(--color-background-alt);
+    border-block: 2px solid var(--color-border);
 }
 
 .detail-section__head {
@@ -175,12 +191,14 @@
     width: 44px;
     height: 44px;
     margin-bottom: var(--space-2);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
+    border: 2px solid var(--color-border-strong);
+    box-shadow: 2px 2px 0 var(--el-shadow-color);
 }
 
 .detail-stat__icon--primary {
     background-color: var(--color-primary-soft);
-    color: var(--color-primary);
+    color: var(--el-accent);
 }
 
 .detail-stat__icon--secondary {
@@ -194,7 +212,8 @@
 }
 
 .detail-stat .stat-card__value {
-    font-size: clamp(1.75rem, 2.4vw, 2.375rem);
+    font-family: var(--font-pixel-ui);
+    font-size: clamp(1.65rem, 2.3vw, 2.25rem);
     line-height: var(--leading-tight);
     overflow-wrap: anywhere;
 }
@@ -241,13 +260,15 @@
 }
 
 .detail-panel__title {
+    font-family: var(--font-pixel);
     font-size: var(--text-card);
     font-weight: var(--weight-bold);
     line-height: var(--leading-snug);
-    color: var(--color-text);
+    color: var(--el-accent);
 }
 
 .detail-prose {
+    font-family: var(--font-sans);
     font-size: var(--text-body);
     line-height: var(--leading-normal);
     color: var(--color-text);
@@ -290,11 +311,15 @@
 
 @media (max-width: 768px) {
     .detail-hero {
-        padding-block: var(--space-6) var(--space-10);
+        padding-top: var(--space-6);
+    }
+
+    .detail-hero__container {
+        padding-bottom: var(--space-8);
     }
 
     .detail-breadcrumb {
-        margin-bottom: var(--space-6);
+        margin-bottom: var(--space-5);
     }
 
     .detail-section {

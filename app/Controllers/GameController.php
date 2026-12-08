@@ -59,6 +59,8 @@ class GameController extends BaseController
         }
 
         $this->render('games/catalog', [
+            'elementTheme' => 'water',
+            'useGsap' => true,
             'pageTitle' => ($activeCategoryName !== '' ? $activeCategoryName . ' Games' : 'Explore Games') . ' — ' . app_config('name'),
             'metaDescription' => 'Browse all playable 2D mini-games on Playground. Search by title, filter by genre, and jump right into the action.',
             'games' => $games,
@@ -124,6 +126,8 @@ class GameController extends BaseController
             . ' — ' . app_config('name');
 
         $this->render('games/detail', [
+            'elementTheme' => 'water',
+            'useGsap' => true,
             'pageTitle' => $pageTitle,
             'metaDescription' => $metaDescription,
             'game' => $game,
@@ -201,6 +205,7 @@ class GameController extends BaseController
         $pageScripts = $hasPlayableModule ? ['js/core/game-bridge.js'] : [];
 
         $this->render('games/play', [
+            'elementTheme' => 'water',
             'pageTitle' => 'Play ' . (string) $game['title'] . ' — ' . app_config('name'),
             'metaDescription' => 'Play ' . (string) $game['title'] . ' directly in your browser on Playground.',
             'game' => $game,

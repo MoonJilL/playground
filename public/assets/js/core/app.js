@@ -1,7 +1,7 @@
 import { initNavbar } from '../components/navbar.js';
 import { initPlayerIdentity } from '../components/player-identity.js';
 import { initUIComponents } from '../components/ui.js';
-import { initRevealMotion } from './motion.js';
+import { initRevealMotion, initPageMotion } from './motion.js';
 
 const PlaygroundApp = {
     baseUrl: '',
@@ -12,6 +12,7 @@ const PlaygroundApp = {
         initPlayerIdentity();
         initUIComponents();
         initRevealMotion();
+        initPageMotion();
     },
 };
 

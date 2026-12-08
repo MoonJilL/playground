@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 /**
+ * Homepage View — ELEMENT 1: FIRE THEME
+ *
  * @var array<int, array<string, mixed>> $featuredGames
  * @var array<int, array<string, mixed>> $popularGames
  * @var array<int, array<string, mixed>> $categories
@@ -18,38 +20,51 @@ $heroGameSlug = $heroGame ? (string) $heroGame['slug'] : '';
 $heroThumb = $heroGame ? trim((string) ($heroGame['thumbnail'] ?? '')) : '';
 $rootPath = (string) app_config('paths.root');
 $heroThumbExists = $heroThumb !== '' && is_file($rootPath . '/' . ltrim($heroThumb, '/'));
-
-$categoryIcons = [
-    'adventure' => '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>',
-    'arcade' => '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="6"/><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><circle cx="15" cy="11" r="1"/><circle cx="17.5" cy="13" r="1"/></svg>',
-    'puzzle' => '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802.48-.968.925-.202.541-.32 1.097-.32 1.484 0 .647.522 1.17 1.169 1.17.647 0 1.17.522 1.17 1.17v.66H4v-5.12a1.17 1.17 0 0 1 1.17-1.17c.387 0 .943-.118 1.484-.32.445-.166.995-.498.925-.968a.98.98 0 0 1 .276-.837l1.611-1.611a2.41 2.41 0 0 1 3.408 0l1.568 1.568c.23.23.556.338.878.289.6-.09 1.186-.32 1.68-.69V4h4.439v3.85z"/></svg>',
-    'action' => '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
-    'quiz' => '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
-];
 ?>
 
-<!-- 1. Hero Section -->
-<section class="hero" aria-labelledby="hero-heading">
-    <div class="hero__orb hero__orb--primary" aria-hidden="true"></div>
-    <div class="hero__orb hero__orb--accent" aria-hidden="true"></div>
+<!-- 1. Hero Section (FIRE ARENA) -->
+<section class="hero hero--fire" aria-labelledby="hero-heading">
+    <div class="el-decor-layer" aria-hidden="true">
+        <span class="el-sprite hero__flame hero__flame--left el-sprite--float el-sprite--hide-mobile">
+            <?= pg_pixel_svg('fire-flame') ?>
+        </span>
+        <span class="el-sprite hero__burst hero__burst--top el-sprite--twinkle el-sprite--hide-tablet">
+            <?= pg_pixel_svg('fire-burst') ?>
+        </span>
+        <span class="el-sprite hero__flame hero__flame--right el-sprite--float-slow el-sprite--hide-mobile">
+            <?= pg_pixel_svg('fire-flame') ?>
+        </span>
+        <span class="px-particle px-particle--rise hero__spark--1"></span>
+        <span class="px-particle px-particle--rise hero__spark--2"></span>
+        <span class="px-particle px-particle--rise hero__spark--3"></span>
+    </div>
 
     <div class="container hero__grid">
         <div class="hero__content">
-            <span class="badge badge--primary" data-hero-anim>Web-Based 2D Mini Gaming Platform</span>
-            <h1 id="hero-heading" class="heading-hero" data-hero-anim>
-                PLAY. <span class="text-gradient">EXPLORE.</span> REPEAT.
+            <span class="el-badge" data-hero-anim>
+                <span class="el-badge__dot" aria-hidden="true"></span>
+                <span>Fire Realm // Browser Arcade</span>
+            </span>
+
+            <h1 id="hero-heading" class="heading-hero hero__title" data-hero-anim>
+                PLAY.
+                <span class="px-glitch text-gradient hero__title-glitch" data-text="EXPLORE.">EXPLORE.</span>
+                REPEAT.
             </h1>
+
             <p class="text-lead hero__desc" data-hero-anim>
                 Discover your next favorite game. Play, compete, and challenge yourself.
             </p>
+
             <div class="hero__actions" data-hero-anim>
                 <a href="<?= e(url('/games')) ?>" class="btn btn--primary btn--lg">Explore Games</a>
                 <a href="<?= e($heroGameSlug !== '' ? url('/games/' . rawurlencode($heroGameSlug) . '/play') : url('/games')) ?>" class="btn btn--secondary btn--lg">Play Now</a>
             </div>
+
             <div class="hero__meta" data-hero-anim>
                 <span class="hero__meta-item">
                     <span class="hero__meta-dot" aria-hidden="true"></span>
-                    <span><?= e((string) $platformStats['active_games']) ?> Browser Games</span>
+                    <span class="pixel-num"><?= e((string) $platformStats['active_games']) ?></span> Browser Games
                 </span>
                 <span class="hero__meta-item">
                     <span class="hero__meta-dot" aria-hidden="true"></span>
@@ -63,18 +78,22 @@ $categoryIcons = [
         </div>
 
         <div class="hero__visual" data-hero-visual>
+            <div class="hero-controller-crest el-sprite--float-slow" aria-hidden="true" data-hero-float>
+                <?= pg_pixel_svg('fire-controller', 'hero-controller-crest__svg') ?>
+            </div>
+
             <div class="hero-float hero-float--top" data-hero-float>
                 <span class="hero-float__icon hero-float__icon--secondary" aria-hidden="true">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"/></svg>
+                    <?= pg_pixel_svg('fire-burst') ?>
                 </span>
                 <div>
-                    <div class="hero-float__title"><?= e((string) count($featuredList)) ?> Featured Titles</div>
-                    <div class="hero-float__sub">Curated Picks Ready</div>
+                    <div class="hero-float__title pixel-num"><?= e((string) count($featuredList)) ?> Featured</div>
+                    <div class="hero-float__sub">Curated Arcade Picks</div>
                 </div>
             </div>
 
-            <div class="hero-showcase">
-                <div class="hero-showcase__media">
+            <div class="hero-showcase px-frame">
+                <div class="hero-showcase__media px-scanlines">
                     <?php if ($heroGame && $heroThumbExists): ?>
                         <img
                             src="<?= e(asset($heroThumb)) ?>"
@@ -110,7 +129,7 @@ $categoryIcons = [
 
             <div class="hero-float hero-float--bottom" data-hero-float>
                 <span class="hero-float__icon hero-float__icon--accent" aria-hidden="true">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                    <?= pg_pixel_svg('earth-trophy') ?>
                 </span>
                 <div>
                     <div class="hero-float__title">Live Leaderboards</div>
@@ -128,22 +147,22 @@ $categoryIcons = [
             <div class="section__header-copy">
                 <span class="eyebrow">Featured Showcase</span>
                 <h2 id="featured-heading" class="heading-section">Featured Games</h2>
-                <p class="text-muted">Hand-picked adventures built to jump straight into from desktop or mobile.</p>
+                <p class="text-muted">Hand-picked pixel adventures built to jump straight into from desktop or mobile.</p>
             </div>
             <a href="<?= e(url('/games')) ?>" class="btn btn--secondary">Browse All Games &rarr;</a>
         </div>
 
         <?php if (!empty($featuredList)): ?>
             <div class="featured-grid" data-stagger-group>
-                <?php foreach ($featuredList as $game): ?>
+                <?php foreach ($featuredList as $index => $game): ?>
                     <?php
                     $fSlug = (string) $game['slug'];
                     $fTitle = (string) $game['title'];
                     $fThumb = trim((string) ($game['thumbnail'] ?? ''));
                     $fThumbExists = $fThumb !== '' && is_file($rootPath . '/' . ltrim($fThumb, '/'));
                     ?>
-                    <article class="card card--interactive featured-card" data-stagger-item>
-                        <a href="<?= e(url('/games/' . rawurlencode($fSlug))) ?>" class="featured-card__media" aria-label="Explore <?= e($fTitle) ?>">
+                    <article class="card card--interactive featured-card px-frame<?= $index === 0 ? ' featured-card--lead' : '' ?>" data-stagger-item>
+                        <a href="<?= e(url('/games/' . rawurlencode($fSlug))) ?>" class="featured-card__media px-scanlines" aria-label="Explore <?= e($fTitle) ?>">
                             <div class="featured-card__badges">
                                 <span class="badge badge--secondary">Featured</span>
                                 <span class="badge badge--primary"><?= e((string) ($game['category_name'] ?? 'Game')) ?></span>
@@ -238,18 +257,17 @@ $categoryIcons = [
                     <?php
                     $cSlug = (string) $category['slug'];
                     $cCount = (int) $category['game_count'];
-                    $iconSvg = $categoryIcons[$cSlug] ?? $categoryIcons['arcade'];
                     ?>
                     <a
                         href="<?= e(url('/games?category=' . rawurlencode($cSlug))) ?>"
                         class="card card--interactive category-card category-card--<?= e($cSlug) ?>"
                         data-stagger-item
                     >
-                        <span class="category-card__icon"><?= $iconSvg ?></span>
+                        <span class="category-card__icon"><?= category_icon_svg($cSlug) ?></span>
                         <h3 class="category-card__title"><?= e((string) $category['name']) ?></h3>
                         <p class="category-card__desc"><?= e((string) ($category['description'] ?? '')) ?></p>
                         <div class="category-card__meta">
-                            <span><?= e((string) $cCount) ?> <?= $cCount === 1 ? 'Game' : 'Games' ?></span>
+                            <span class="pixel-num"><?= e((string) $cCount) ?> <?= $cCount === 1 ? 'Game' : 'Games' ?></span>
                             <span aria-hidden="true">&rarr;</span>
                         </div>
                     </a>
@@ -275,26 +293,26 @@ $categoryIcons = [
         </div>
 
         <div class="highlights-grid" data-stagger-group>
-            <div class="highlight-card" data-stagger-item>
-                <div class="highlight-card__value"><?= e((string) $platformStats['active_games']) ?></div>
+            <div class="highlight-card px-frame" data-stagger-item>
+                <div class="highlight-card__value pixel-num"><?= e((string) $platformStats['active_games']) ?></div>
                 <div class="highlight-card__label">Playable 2D Games</div>
                 <p class="highlight-card__desc">Original arcade, adventure, puzzle, action, and quiz titles in one place.</p>
             </div>
 
-            <div class="highlight-card" data-stagger-item>
-                <div class="highlight-card__value"><?= e((string) $platformStats['total_categories']) ?></div>
+            <div class="highlight-card px-frame" data-stagger-item>
+                <div class="highlight-card__value pixel-num"><?= e((string) $platformStats['total_categories']) ?></div>
                 <div class="highlight-card__label">Curated Genres</div>
                 <p class="highlight-card__desc">Organized categories so you can discover your next challenge in seconds.</p>
             </div>
 
-            <div class="highlight-card" data-stagger-item>
-                <div class="highlight-card__value">0</div>
+            <div class="highlight-card px-frame" data-stagger-item>
+                <div class="highlight-card__value pixel-num">0</div>
                 <div class="highlight-card__label">Sign-Up Friction</div>
                 <p class="highlight-card__desc">Pick a nickname and start playing immediately without email or password forms.</p>
             </div>
 
-            <div class="highlight-card" data-stagger-item>
-                <div class="highlight-card__value">
+            <div class="highlight-card px-frame" data-stagger-item>
+                <div class="highlight-card__value pixel-num">
                     <?= $platformStats['total_plays'] > 0 ? e((string) $platformStats['total_plays']) : '100%' ?>
                 </div>
                 <div class="highlight-card__label">
@@ -313,7 +331,12 @@ $categoryIcons = [
 <!-- 6. Closing CTA -->
 <section class="section cta-section" aria-labelledby="cta-heading">
     <div class="container">
-        <div class="cta-banner" data-reveal-section>
+        <div class="cta-banner px-frame" data-reveal-section>
+            <div class="cta-banner__decor" aria-hidden="true">
+                <?= pg_pixel_svg('fire-flame', 'cta-banner__flame el-sprite--float') ?>
+                <?= pg_pixel_svg('fire-burst', 'cta-banner__burst el-sprite--twinkle') ?>
+            </div>
+
             <div class="cta-banner__copy">
                 <span class="cta-banner__eyebrow">Jump Right In</span>
                 <h2 id="cta-heading" class="cta-banner__title">Ready to Claim the Top Spot?</h2>
@@ -323,7 +346,7 @@ $categoryIcons = [
             </div>
 
             <div class="cta-banner__actions">
-                <a href="<?= e(url('/games')) ?>" class="btn btn--secondary btn--lg">Explore All Games</a>
+                <a href="<?= e(url('/games')) ?>" class="btn btn--accent btn--lg">Explore All Games</a>
                 <a href="<?= e(url('/leaderboard')) ?>" class="btn btn--outline-light btn--lg">View Leaderboard</a>
             </div>
         </div>

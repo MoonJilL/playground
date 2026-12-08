@@ -1,17 +1,47 @@
 /* ==========================================================================
-   Playground Category Pages Styles (Phase 3.6)
+   Playground Category Pages Styles — ELEMENT 4: AIR THEME
    Routes: /categories, /categories/{slug}
    ========================================================================== */
 
 /* 1. Hero & Breadcrumb */
 .categories-hero {
-    padding-block: var(--space-10) var(--space-8);
+    position: relative;
+    overflow: hidden;
+    padding-top: var(--space-8);
     background-image: var(--gradient-hero-surface);
-    border-bottom: 1px solid var(--color-border);
 }
 
 .categories-hero--detail {
     padding-top: var(--space-8);
+}
+
+.categories-hero__container {
+    position: relative;
+    z-index: 1;
+    padding-bottom: var(--space-8);
+}
+
+.categories-hero__cloud {
+    top: 22px;
+    right: 36px;
+    opacity: 0.72;
+}
+
+.categories-hero__star {
+    top: 28%;
+    right: 18%;
+    opacity: 0.82;
+}
+
+.categories-hero__wind {
+    bottom: 24px;
+    right: 27%;
+    opacity: 0.55;
+}
+
+.categories-hero__divider {
+    position: relative;
+    z-index: 1;
 }
 
 .cat-breadcrumb {
@@ -20,24 +50,27 @@
     align-items: center;
     gap: var(--space-2);
     margin-bottom: var(--space-6);
-    font-size: var(--text-body-sm);
+    font-family: var(--font-pixel-ui);
+    font-size: 0.74rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
     color: var(--color-muted);
 }
 
 .cat-breadcrumb a {
     color: var(--color-muted);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-bold);
     transition: color var(--transition-fast);
 }
 
 .cat-breadcrumb a:hover,
 .cat-breadcrumb a:focus-visible {
-    color: var(--color-primary);
+    color: var(--el-accent);
 }
 
 .cat-breadcrumb [aria-current="page"] {
-    color: var(--color-text);
-    font-weight: var(--weight-semibold);
+    color: var(--el-accent);
+    font-weight: var(--weight-bold);
 }
 
 .cat-breadcrumb__sep {
@@ -93,13 +126,15 @@
 .cat-icon {
     width: 52px;
     height: 52px;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
+    border: 2px solid var(--color-border-strong);
+    box-shadow: 2px 2px 0 var(--el-shadow-color);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
     background-color: var(--color-primary-soft);
-    color: var(--color-primary);
+    color: var(--el-accent);
     transition: transform var(--transition-fast);
 }
 
@@ -114,28 +149,33 @@
 }
 
 .cat-icon--adventure {
-    background-color: var(--color-primary-soft);
-    color: var(--color-primary);
+    background-color: rgba(118, 87, 232, 0.26);
+    border-color: #7657E8;
+    color: #E9D5FF;
 }
 
 .cat-icon--arcade {
-    background-color: var(--color-accent-soft);
-    color: var(--color-accent-text);
+    background-color: rgba(192, 132, 252, 0.20);
+    border-color: #C084FC;
+    color: #E9D5FF;
 }
 
 .cat-icon--puzzle {
-    background-color: var(--color-secondary-soft);
-    color: var(--color-secondary-text);
+    background-color: rgba(233, 213, 255, 0.14);
+    border-color: #E9D5FF;
+    color: #FFFFFF;
 }
 
 .cat-icon--action {
-    background-color: var(--color-danger-soft);
-    color: var(--color-danger-text);
+    background-color: rgba(118, 87, 232, 0.30);
+    border-color: #8C6FF2;
+    color: #C084FC;
 }
 
 .cat-icon--quiz {
-    background: var(--gradient-purple-blue);
-    color: var(--color-surface);
+    background-color: rgba(192, 132, 252, 0.24);
+    border-color: #E9D5FF;
+    color: #FFFFFF;
 }
 
 /* 3. Overview Cards */
@@ -153,12 +193,12 @@
     flex-direction: column;
     gap: var(--space-4);
     padding: var(--space-6);
-    border-radius: var(--radius-xl);
+    border-radius: var(--radius-md);
     min-width: 0;
 }
 
 .cat-overview-card:hover .cat-icon {
-    transform: scale(1.07) rotate(-3deg);
+    transform: translate(-2px, -2px);
 }
 
 .cat-overview-card__head {
@@ -169,6 +209,7 @@
 }
 
 .cat-overview-card__title {
+    font-family: var(--font-pixel);
     font-size: var(--text-title-md);
     font-weight: var(--weight-bold);
     line-height: var(--leading-snug);
@@ -185,16 +226,19 @@
 .cat-overview-card__footer {
     margin-top: auto;
     padding-top: var(--space-3);
-    border-top: 1px solid var(--color-border);
+    border-top: 1px dashed var(--color-border);
 }
 
 .cat-overview-card__cta {
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
-    font-size: var(--text-body-sm);
-    font-weight: var(--weight-semibold);
-    color: var(--color-primary);
+    font-family: var(--font-pixel-ui);
+    font-size: 0.74rem;
+    font-weight: var(--weight-bold);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--el-accent);
     transition: transform var(--transition-fast);
 }
 
@@ -206,7 +250,7 @@
 .cat-empty-switcher {
     padding: var(--space-4) var(--space-5);
     margin-bottom: var(--space-6);
-    border-radius: var(--radius-xl);
+    border-radius: var(--radius-md);
     box-shadow: var(--shadow-sm);
 }
 
@@ -221,7 +265,11 @@
 /* 5. Responsive */
 @media (max-width: 768px) {
     .categories-hero {
-        padding-block: var(--space-8) var(--space-6);
+        padding-top: var(--space-6);
+    }
+
+    .categories-hero__container {
+        padding-bottom: var(--space-6);
     }
 
     .categories-hero__stats {

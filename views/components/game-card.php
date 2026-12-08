@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Reusable Game Card component.
+ * Reusable Pixel-Art Game Card component.
  *
  * Expected variables:
  * @var array<string, mixed> $game
@@ -25,7 +25,7 @@ $detailUrl = url('/games/' . rawurlencode($slug));
 $playUrl = url('/games/' . rawurlencode($slug) . '/play');
 ?>
 <article
-    class="card card--interactive game-card"
+    class="card card--interactive game-card px-frame"
     data-animate-card
     data-game-card
     data-game-id="<?= e((string) $gameId) ?>"
@@ -35,7 +35,7 @@ $playUrl = url('/games/' . rawurlencode($slug) . '/play');
     data-sort-order="<?= e((string) $sortOrder) ?>"
     data-created-ts="<?= e((string) $createdTs) ?>"
 >
-    <a href="<?= e($detailUrl) ?>" class="game-card__media" aria-label="View <?= e($title) ?>">
+    <a href="<?= e($detailUrl) ?>" class="game-card__media px-scanlines" aria-label="View <?= e($title) ?>">
         <span class="badge badge--primary game-card__badge"><?= e($categoryName) ?></span>
         <?php if ($thumbExists): ?>
             <img
@@ -61,9 +61,9 @@ $playUrl = url('/games/' . rawurlencode($slug) . '/play');
 
         <div class="game-card__footer">
             <?php if ($playCount > 0): ?>
-                <span class="badge badge--neutral"><?= e((string) $playCount) ?> plays</span>
+                <span class="badge badge--neutral pixel-num"><?= e((string) $playCount) ?> plays</span>
             <?php else: ?>
-                <span class="text-caption">Instant Play</span>
+                <span class="badge badge--neutral">Instant Play</span>
             <?php endif; ?>
             <a href="<?= e($playUrl) ?>" class="game-card__play">
                 <span>Play Now</span>

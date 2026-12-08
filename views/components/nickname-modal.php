@@ -17,7 +17,7 @@ $currentNickname = $hasIdentity ? (string) $currentPlayer['nickname'] : '';
     aria-labelledby="nickname-modal-title"
     hidden
 >
-    <div class="modal nickname-modal">
+    <div class="modal nickname-modal px-frame">
         <div class="nickname-modal__head">
             <div>
                 <span class="eyebrow">Guest Identity</span>

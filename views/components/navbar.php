@@ -17,11 +17,12 @@ $displayNickname = $hasPlayer ? (string) $currentPlayer['nickname'] : 'Guest Pla
 $playerId = $hasPlayer ? (int) $currentPlayer['id'] : 0;
 $isProfileActive = is_active_path('/profile', true);
 $isHistoryActive = is_active_path('/history', true);
+$logoGlyph = function_exists('pg_pixel_svg') ? pg_pixel_svg('logo-mark') : 'P';
 ?>
 <header class="site-header" data-navbar>
     <div class="container navbar">
         <a href="<?= e(url('/')) ?>" class="navbar__brand" aria-label="Playground Home">
-            <span class="navbar__logo-mark" aria-hidden="true">P</span>
+            <span class="navbar__logo-mark" aria-hidden="true"><?= $logoGlyph ?></span>
             <span>Playground</span>
         </a>
 
@@ -51,7 +52,7 @@ $isHistoryActive = is_active_path('/history', true);
                 >
                     <span class="navbar__player-dot" aria-hidden="true"></span>
                     <span class="navbar__player-name" data-player-nickname><?= e($displayNickname) ?></span>
-                    <svg class="navbar__player-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <svg class="navbar__player-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true">
                         <polyline points="6 9 12 15 18 9"></polyline>
                     </svg>
                 </button>
@@ -97,7 +98,7 @@ $isHistoryActive = is_active_path('/history', true);
                 </div>
             </div>
 
-            <a href="<?= e(url('/games')) ?>" class="btn btn--primary">Play Now</a>
+            <a href="<?= e(url('/games')) ?>" class="btn btn--primary btn--sm">Play Now</a>
         </div>
 
         <button
@@ -108,10 +109,10 @@ $isHistoryActive = is_active_path('/history', true);
             aria-controls="mobile-nav-panel"
             aria-label="Toggle navigation menu"
         >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                <line x1="3" y1="6" x2="21" y2="6"></line>
-                <line x1="3" y1="12" x2="21" y2="12"></line>
-                <line x1="3" y1="18" x2="21" y2="18"></line>
+            <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" class="px-svg" aria-hidden="true">
+                <rect x="2" y="3" width="12" height="2"/>
+                <rect x="2" y="7" width="12" height="2"/>
+                <rect x="2" y="11" width="12" height="2"/>
             </svg>
         </button>
     </div>

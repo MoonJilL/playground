@@ -47,10 +47,24 @@ $pageWindowEnd = min($pages, $page + 2);
 ?>
 
 <section class="player-hero" aria-labelledby="history-heading">
-    <div class="container">
-        <div class="player-hero__card">
+    <div class="el-decor-layer" aria-hidden="true">
+        <span class="el-sprite player-hero__sun el-sprite--drift el-sprite--hide-mobile">
+            <?= pg_pixel_svg('light-sun') ?>
+        </span>
+        <span class="el-sprite player-hero__spark-1 el-sprite--twinkle el-sprite--hide-mobile">
+            <?= pg_pixel_svg('light-spark') ?>
+        </span>
+        <span class="el-sprite player-hero__beam el-sprite--float-slow el-sprite--hide-tablet">
+            <?= pg_pixel_svg('light-beam') ?>
+        </span>
+    </div>
+    <div class="container player-hero__container">
+        <div class="player-hero__card" data-hero-anim>
             <div class="player-hero__copy">
-                <span class="eyebrow">Match Log</span>
+                <span class="el-badge">
+                    <span class="el-badge__dot" aria-hidden="true"></span>
+                    <span>Light Realm // Match Log</span>
+                </span>
                 <h1 id="history-heading" class="heading-section player-hero__name">Game History</h1>
                 <p class="text-sm text-muted">
                     Recorded sessions for <strong data-player-nickname><?= e($nickname) ?></strong>
@@ -128,7 +142,7 @@ $pageWindowEnd = min($pages, $page + 2);
                                         <span class="text-muted">&mdash;</span>
                                     <?php endif; ?>
                                 </td>
-                                <td data-label="Score" class="history-score">
+                                <td data-label="Score" class="history-score pixel-num">
                                     <?= e(number_format($scoreVal)) ?>
                                 </td>
                                 <td data-label="Duration">

@@ -1,17 +1,49 @@
 /* ==========================================================================
-   Playground Player Interface Styles (Phase 3.4)
-   Routes: /profile, /history
+   Playground Player Interface Styles — ELEMENT 5: LIGHT THEME
+   Colors: #F4B942 (Primary), #F59E0B (Secondary), #FFF0B3 (Accent)
    ========================================================================== */
 
-/* 1. Onboarding */
+/* 1. Onboarding & Atmospheric Hero */
 .player-hero {
+    position: relative;
+    overflow: hidden;
     padding-block: var(--space-10) var(--space-8);
     background-image: var(--gradient-hero-surface);
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: 2px solid var(--color-border);
 }
 
 .player-hero--onboarding {
     padding-block: var(--space-12) var(--space-16);
+}
+
+.player-hero__container {
+    position: relative;
+    z-index: 1;
+}
+
+.player-hero__sun {
+    top: 18px;
+    right: 40px;
+    opacity: 0.82;
+}
+
+.player-hero__spark-1 {
+    top: 28px;
+    right: 16%;
+    opacity: 0.85;
+}
+
+.player-hero__spark-2 {
+    bottom: 24px;
+    left: 22%;
+    opacity: 0.7;
+    animation-delay: 1.2s;
+}
+
+.player-hero__beam {
+    bottom: 20px;
+    right: 28%;
+    opacity: 0.55;
 }
 
 .onboarding-grid {
@@ -24,13 +56,14 @@
 .onboarding-card {
     display: flex;
     flex-direction: column;
+    align-items: flex-start;
     gap: var(--space-4);
     min-width: 0;
     padding: var(--space-8);
 }
 
 .onboarding-card__title {
-    margin-top: calc(var(--space-2) * -1);
+    margin-top: calc(var(--space-1) * -1);
 }
 
 .onboarding-card__desc {
@@ -38,6 +71,7 @@
 }
 
 .onboarding-form {
+    width: 100%;
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
@@ -52,8 +86,9 @@
 }
 
 .onboarding-card__note {
+    width: 100%;
     padding-top: var(--space-3);
-    border-top: 1px solid var(--color-border);
+    border-top: 2px solid var(--color-border);
 }
 
 .onboarding-perks {
@@ -88,30 +123,34 @@
 }
 
 .player-avatar {
-    width: 72px;
-    height: 72px;
+    width: 74px;
+    height: 74px;
     flex-shrink: 0;
-    border-radius: var(--radius-xl);
-    background: var(--gradient-purple-violet);
-    color: var(--color-surface);
+    border-radius: var(--radius-md);
+    border: 2px solid var(--el-accent);
+    background: var(--el-btn-primary-bg);
+    color: var(--color-on-primary);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.625rem;
+    font-family: var(--font-pixel-ui);
+    font-size: 1.45rem;
     font-weight: var(--weight-bold);
-    letter-spacing: 0.02em;
+    letter-spacing: 0.04em;
     box-shadow: var(--shadow-primary);
 }
 
 .player-hero__copy {
     display: flex;
     flex-direction: column;
+    align-items: flex-start;
     gap: var(--space-2);
     min-width: 0;
 }
 
 .player-hero__name {
     overflow-wrap: anywhere;
+    text-shadow: 4px 4px 0 var(--el-shadow-color);
 }
 
 .player-hero__meta {
@@ -134,30 +173,37 @@
     gap: var(--space-2);
     margin-top: var(--space-8);
     padding-top: var(--space-6);
-    border-top: 1px solid var(--color-border);
+    border-top: 2px solid var(--color-border);
 }
 
 .player-subnav__link {
-    padding: 0.55rem 1.15rem;
-    border-radius: var(--radius-full);
-    border: 1px solid var(--color-border);
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0.5rem 1.05rem;
+    border-radius: var(--radius-sm);
+    border: 2px solid var(--color-border);
     background-color: var(--color-surface);
-    font-size: var(--text-body-sm);
-    font-weight: var(--weight-medium);
+    font-family: var(--font-pixel-ui);
+    font-size: 0.74rem;
+    font-weight: var(--weight-bold);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
     color: var(--color-muted);
-    transition: border-color var(--transition-fast), color var(--transition-fast), background-color var(--transition-fast);
+    box-shadow: 2px 2px 0 var(--el-shadow-color);
+    transition: border-color var(--transition-fast), color var(--transition-fast), background-color var(--transition-fast), transform var(--transition-fast);
 }
 
 .player-subnav__link:hover {
-    border-color: var(--color-primary);
-    color: var(--color-primary);
+    border-color: var(--el-accent);
+    color: var(--color-text);
+    transform: translate(-1px, -1px);
 }
 
 .player-subnav__link.is-active {
-    background: var(--gradient-purple-violet);
-    border-color: transparent;
-    color: var(--color-surface);
-    font-weight: var(--weight-semibold);
+    background: var(--el-btn-primary-bg);
+    border-color: var(--el-accent);
+    color: var(--color-on-primary);
     box-shadow: var(--shadow-primary);
 }
 
@@ -167,8 +213,8 @@
 }
 
 .player-section--soft {
-    background-color: var(--color-surface);
-    border-top: 1px solid var(--color-border);
+    background-color: var(--color-background-alt);
+    border-top: 2px solid var(--color-border);
 }
 
 .player-section__head {
@@ -233,7 +279,7 @@
 }
 
 .profile-panel--info {
-    background-color: var(--color-background);
+    background-color: var(--color-surface-alt);
 }
 
 .profile-checklist {
@@ -256,8 +302,8 @@
     top: 0.55em;
     width: 8px;
     height: 8px;
-    border-radius: var(--radius-full);
-    background-color: var(--color-accent);
+    background-color: var(--el-secondary);
+    box-shadow: 2px 2px 0 var(--el-shadow-color);
 }
 
 /* 4. Profile Stats */
@@ -274,7 +320,8 @@
 }
 
 .profile-stat .stat-card__value {
-    font-size: clamp(1.625rem, 2.2vw, 2.125rem);
+    font-family: var(--font-pixel-ui);
+    font-size: clamp(1.5rem, 2.2vw, 2.05rem);
     line-height: var(--leading-tight);
     overflow-wrap: anywhere;
 }
@@ -285,11 +332,13 @@
 }
 
 .profile-stat--highlight {
+    border-color: var(--el-secondary);
     background-image: var(--gradient-hero-surface);
 }
 
 .profile-stat__game-link,
 .profile-stat__game-name {
+    font-family: var(--font-pixel);
     font-size: var(--text-card);
     font-weight: var(--weight-bold);
     line-height: var(--leading-snug);
@@ -298,7 +347,7 @@
 }
 
 .profile-stat__game-link {
-    color: var(--color-primary);
+    color: var(--el-accent);
 }
 
 .profile-stat__game-link:hover {
@@ -338,19 +387,21 @@
 .history-table {
     width: 100%;
     border-collapse: collapse;
+    font-family: var(--font-sans);
     font-size: var(--text-body-sm);
 }
 
 .history-table thead th {
     padding: var(--space-4) var(--space-5);
     text-align: left;
-    font-size: var(--text-caption);
+    font-family: var(--font-pixel-ui);
+    font-size: 0.7rem;
     font-weight: var(--weight-bold);
-    letter-spacing: var(--tracking-wide);
+    letter-spacing: var(--tracking-pixel);
     text-transform: uppercase;
-    color: var(--color-muted);
+    color: var(--el-secondary);
     background-color: var(--color-surface-alt);
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: 2px solid var(--color-border-strong);
 }
 
 .history-table tbody td {
@@ -359,12 +410,16 @@
     vertical-align: middle;
 }
 
+.history-table tbody tr:nth-child(even) {
+    background-color: rgba(255, 240, 179, 0.035);
+}
+
 .history-table tbody tr:last-child td {
     border-bottom: 0;
 }
 
 .history-table tbody tr:hover {
-    background-color: rgba(118, 87, 232, 0.03);
+    background-color: rgba(244, 185, 66, 0.12);
 }
 
 .history-game-link {
@@ -374,12 +429,13 @@
 }
 
 .history-game-link:hover {
-    color: var(--color-primary);
+    color: var(--el-accent);
 }
 
 .history-score {
+    font-family: var(--font-pixel-ui);
     font-weight: var(--weight-bold);
-    color: var(--color-primary);
+    color: var(--el-accent);
     font-variant-numeric: tabular-nums;
 }
 
@@ -453,7 +509,7 @@
     }
 
     .history-table-wrap {
-        padding: var(--space-4);
+        padding: 0;
         background-color: transparent;
         border: 0;
         box-shadow: none;
@@ -479,8 +535,8 @@
 
     .history-table tbody tr {
         padding: var(--space-4);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-lg);
+        border: 2px solid var(--color-border);
+        border-radius: var(--radius-md);
         background-color: var(--color-surface);
         box-shadow: var(--shadow-sm);
     }
@@ -506,8 +562,10 @@
 
     .history-table tbody td::before {
         content: attr(data-label);
-        font-size: var(--text-caption);
-        font-weight: var(--weight-semibold);
+        font-family: var(--font-pixel-ui);
+        font-size: 0.68rem;
+        font-weight: var(--weight-bold);
+        text-transform: uppercase;
         color: var(--color-muted);
         text-align: left;
         flex-shrink: 0;
@@ -522,7 +580,7 @@
     .player-avatar {
         width: 58px;
         height: 58px;
-        font-size: 1.25rem;
+        font-size: 1.2rem;
     }
 
     .player-hero__actions,

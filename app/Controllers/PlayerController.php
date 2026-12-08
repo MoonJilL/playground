@@ -33,6 +33,8 @@ class PlayerController extends BaseController
         }
 
         $this->render('player/profile', [
+            'elementTheme' => 'light',
+            'useGsap' => true,
             'pageTitle' => ($player !== null ? (string) $player['nickname'] . ' — Profile' : 'Player Profile') . ' — ' . app_config('name'),
             'metaDescription' => 'Manage your Playground guest nickname, view your personal gaming stats, and check your best scores.',
             'player' => $player,
@@ -74,6 +76,8 @@ class PlayerController extends BaseController
         }
 
         $this->render('player/history', [
+            'elementTheme' => 'light',
+            'useGsap' => true,
             'pageTitle' => 'Game History — ' . app_config('name'),
             'metaDescription' => 'Review your recorded game sessions, scores, and play durations on Playground.',
             'player' => $player,

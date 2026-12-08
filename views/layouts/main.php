@@ -11,6 +11,10 @@ $extraScripts = isset($pageScripts) && is_array($pageScripts) ? $pageScripts : [
 $loadGsap = !empty($useGsap);
 $loadPhaser = !empty($usePhaser);
 $activePlayer = PlayerIdentity::current();
+
+$allowedThemes = ['fire', 'water', 'earth', 'air', 'light'];
+$requestedTheme = isset($elementTheme) ? strtolower(trim((string) $elementTheme)) : 'fire';
+$themeSlug = in_array($requestedTheme, $allowedThemes, true) ? $requestedTheme : 'fire';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -26,11 +30,14 @@ $activePlayer = PlayerIdentity::current();
     <link rel="stylesheet" href="<?= e(asset('css/base.css')) ?>">
     <link rel="stylesheet" href="<?= e(asset('css/layout.css')) ?>">
     <link rel="stylesheet" href="<?= e(asset('css/components.css')) ?>">
+    <link rel="stylesheet" href="<?= e(asset('css/pixel.css')) ?>">
     <?php foreach ($extraStyles as $stylePath): ?>
         <link rel="stylesheet" href="<?= e(asset((string) $stylePath)) ?>">
     <?php endforeach; ?>
 </head>
 <body
+    class="pg-public theme-<?= e($themeSlug) ?>"
+    data-element="<?= e($themeSlug) ?>"
     data-base-url="<?= e(base_path()) ?>"
     data-current-player-id="<?= $activePlayer !== null ? e((string) $activePlayer['id']) : '' ?>"
     data-current-player-nickname="<?= $activePlayer !== null ? e((string) $activePlayer['nickname']) : '' ?>"
@@ -42,7 +49,7 @@ $activePlayer = PlayerIdentity::current();
         <?= $content ?? '' ?>
     </main>
 
-    <?php partial('components/footer'); ?>
+    <?php partial('components/footer', ['elementTheme' => $themeSlug]); ?>
     <?php partial('components/nickname-modal'); ?>
 
     <?php if ($loadGsap): ?>

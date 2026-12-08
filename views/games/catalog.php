@@ -56,27 +56,41 @@ $buildCatalogUrl = static function (?string $categorySlug, string $sort, string 
 ?>
 
 <section class="catalog-hero" aria-labelledby="catalog-heading">
-    <div class="container">
+    <div class="el-decor-layer" aria-hidden="true">
+        <span class="el-sprite catalog-hero__droplet el-sprite--float el-sprite--hide-mobile">
+            <?= pg_pixel_svg('water-droplet') ?>
+        </span>
+        <span class="el-sprite catalog-hero__bubbles el-sprite--float-slow el-sprite--hide-tablet">
+            <?= pg_pixel_svg('water-bubbles') ?>
+        </span>
+    </div>
+    <div class="container catalog-hero__container">
         <div class="catalog-hero__inner">
-            <div class="catalog-hero__copy">
-                <span class="eyebrow">Game Catalog</span>
+            <div class="catalog-hero__copy" data-hero-anim>
+                <span class="el-badge">
+                    <span class="el-badge__dot" aria-hidden="true"></span>
+                    <span>Water Realm // Game Catalog</span>
+                </span>
                 <h1 id="catalog-heading" class="heading-section">Explore Games</h1>
                 <p class="text-lead catalog-hero__desc">
                     Browse all playable 2D mini-games, filter by genre, and launch straight into your next high-score run.
                 </p>
             </div>
 
-            <div class="catalog-hero__stats">
-                <div class="surface-card stat-card catalog-stat">
+            <div class="catalog-hero__stats" data-hero-anim>
+                <div class="surface-card stat-card catalog-stat px-frame">
                     <span class="stat-card__label">Active Games</span>
-                    <span class="stat-card__value"><?= e((string) $totalGames) ?></span>
+                    <span class="stat-card__value pixel-num"><?= e((string) $totalGames) ?></span>
                 </div>
-                <div class="surface-card stat-card catalog-stat">
+                <div class="surface-card stat-card catalog-stat px-frame">
                     <span class="stat-card__label">Categories</span>
-                    <span class="stat-card__value"><?= e((string) count($categoryList)) ?></span>
+                    <span class="stat-card__value pixel-num"><?= e((string) count($categoryList)) ?></span>
                 </div>
             </div>
         </div>
+    </div>
+    <div class="px-divider catalog-hero__wave" aria-hidden="true">
+        <?= pg_pixel_svg('water-wave-strip') ?>
     </div>
 </section>
 
@@ -169,14 +183,14 @@ $buildCatalogUrl = static function (?string $categorySlug, string $sort, string 
 
         <?php if ($featured !== null): ?>
             <section
-                class="catalog-featured"
+                class="catalog-featured px-frame"
                 data-catalog-featured
                 data-title="<?= e(strtolower((string) ($featured['title'] ?? ''))) ?>"
                 aria-labelledby="catalog-featured-title"
             >
                 <a
                     href="<?= e(url('/games/' . rawurlencode($featuredSlug))) ?>"
-                    class="catalog-featured__media"
+                    class="catalog-featured__media px-scanlines"
                     aria-label="View <?= e((string) ($featured['title'] ?? '')) ?>"
                 >
                     <span class="badge badge--secondary catalog-featured__flag">Featured</span>

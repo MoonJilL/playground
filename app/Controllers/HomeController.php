@@ -28,6 +28,7 @@ class HomeController extends BaseController
         $stats = $gameModel->getPlatformStats();
 
         $this->render('home/index', [
+            'elementTheme' => 'fire',
             'pageTitle' => app_config('name') . ' — Play. Explore. Repeat.',
             'metaDescription' => 'Discover your next favorite game. Play, compete, and challenge yourself directly in the browser.',
             'featuredGames' => $featuredGames,

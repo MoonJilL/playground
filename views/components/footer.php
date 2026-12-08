@@ -1,17 +1,29 @@
 <?php
 
 declare(strict_types=1);
+
+$themeSlug = $elementTheme ?? 'fire';
+$elementLabels = [
+    'fire' => 'FIRE // ARCADE',
+    'water' => 'WATER // DISCOVERY',
+    'earth' => 'EARTH // CHAMPIONSHIP',
+    'air' => 'AIR // CATEGORIES',
+    'light' => 'LIGHT // PLAYER ID',
+];
+$elementTag = $elementLabels[$themeSlug] ?? 'PLAYGROUND PIXEL';
+$logoGlyph = function_exists('pg_pixel_svg') ? pg_pixel_svg('logo-mark') : 'P';
 ?>
 <footer class="site-footer">
-    <div class="container">
+    <div class="site-footer__strip" aria-hidden="true"></div>
+    <div class="container site-footer__inner">
         <div class="footer__grid">
             <div class="footer__brand">
                 <a href="<?= e(url('/')) ?>" class="navbar__brand">
-                    <span class="navbar__logo-mark" aria-hidden="true">P</span>
+                    <span class="navbar__logo-mark" aria-hidden="true"><?= $logoGlyph ?></span>
                     <span>Playground</span>
                 </a>
                 <p class="footer__desc">
-                    Web-based 2D mini gaming platform. Play, explore, and compete directly in your browser.
+                    Browser-first 2D pixel mini-gaming platform. Play, explore, and compete across five elemental realms.
                 </p>
             </div>
 
@@ -27,7 +39,7 @@ declare(strict_types=1);
 
         <div class="footer__bottom">
             <p>&copy; <?= e((string) gmdate('Y')) ?> Playground. All rights reserved.</p>
-            <p>Browser-first 2D Mini Gaming Platform</p>
+            <p class="footer__element-tag"><?= e($elementTag) ?></p>
         </div>
     </div>
 </footer>

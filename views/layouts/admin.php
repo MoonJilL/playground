@@ -39,7 +39,7 @@ $navItems = [
         <aside class="admin-sidebar" id="admin-sidebar" data-admin-sidebar aria-label="Admin navigation">
             <div class="admin-sidebar__brand">
                 <a href="<?= e(url('/admin')) ?>" class="admin-brand">
-                    <span class="admin-brand__mark" aria-hidden="true">P</span>
+                    <span class="admin-brand__mark" aria-hidden="true"><?= function_exists('pg_pixel_svg') ? pg_pixel_svg('logo-mark') : 'P' ?></span>
                     <span class="admin-brand__copy">
                         <strong>Playground</strong>
                         <span>Control Center</span>

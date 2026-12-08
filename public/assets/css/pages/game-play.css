@@ -1,12 +1,13 @@
 /* ==========================================================================
-   Playground Game Play Shell Styles (Phase 4.1)
+   Playground Game Play Shell Styles — ELEMENT 2: WATER THEME
    Route: /games/{slug}/play
+   Preserves existing game viewport, lifecycle overlays, and controls.
    ========================================================================== */
 
 .play-header {
     padding-block: var(--space-6) var(--space-5);
     background-image: var(--gradient-hero-surface);
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: 2px solid var(--color-border);
 }
 
 .play-breadcrumb {
@@ -15,24 +16,27 @@
     align-items: center;
     gap: var(--space-2);
     margin-bottom: var(--space-4);
-    font-size: var(--text-body-sm);
+    font-family: var(--font-pixel-ui);
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
     color: var(--color-muted);
 }
 
 .play-breadcrumb a {
     color: var(--color-muted);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-bold);
     transition: color var(--transition-fast);
 }
 
 .play-breadcrumb a:hover,
 .play-breadcrumb a:focus-visible {
-    color: var(--color-primary);
+    color: var(--el-accent);
 }
 
 .play-breadcrumb [aria-current="page"] {
-    color: var(--color-text);
-    font-weight: var(--weight-semibold);
+    color: var(--el-accent);
+    font-weight: var(--weight-bold);
 }
 
 .play-breadcrumb__sep {
@@ -92,30 +96,33 @@
 .play-hud__item {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 4px;
     padding: var(--space-4) var(--space-5);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-md);
     min-width: 0;
 }
 
 .play-hud__label {
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
+    font-family: var(--font-pixel-ui);
+    font-size: 0.68rem;
+    font-weight: var(--weight-bold);
     text-transform: uppercase;
-    letter-spacing: var(--tracking-wide);
+    letter-spacing: var(--tracking-pixel);
     color: var(--color-muted);
 }
 
 .play-hud__value {
-    font-size: clamp(1.375rem, 1.9vw, 1.75rem);
+    font-family: var(--font-pixel-ui);
+    font-size: clamp(1.3rem, 1.8vw, 1.68rem);
     font-weight: var(--weight-bold);
     line-height: 1.2;
-    color: var(--color-primary);
+    color: var(--el-accent);
     font-variant-numeric: tabular-nums;
 }
 
 .play-hud__player {
-    font-size: var(--text-body);
+    font-family: var(--font-pixel);
+    font-size: 1.05rem;
     font-weight: var(--weight-bold);
     color: var(--color-text);
     overflow: hidden;
@@ -127,13 +134,34 @@
 .play-stage {
     position: relative;
     padding: var(--space-4);
-    border-radius: var(--radius-xl);
+    border-radius: var(--radius-md);
+    border-color: var(--color-border-strong);
     background-color: var(--color-surface);
     overflow: hidden;
     min-height: 360px;
 }
 
+/* Protective token scope for embedded game modules (preserves Gem Match & Snake Reloaded legibility) */
 .play-stage__host {
+    --color-background: #F3F7FC;
+    --color-background-alt: #E8F0FA;
+    --color-surface: #FFFFFF;
+    --color-surface-alt: #EDF3FB;
+    --color-text: #162235;
+    --color-muted: #52647D;
+    --color-border: #C9D8EC;
+    --color-primary: #2878F0;
+    --color-secondary-soft: rgba(255, 181, 71, 0.22);
+    --color-secondary-text: #9A5B00;
+    --color-on-primary: #FFFFFF;
+    --gradient-purple-violet: linear-gradient(135deg, #2878F0 0%, #20D9E8 100%);
+    --radius-xs: 6px;
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-xl: 20px;
+    --radius-full: 9999px;
+
     width: 100%;
     display: flex;
     flex-direction: column;
@@ -152,34 +180,29 @@
     justify-content: safe center;
     gap: var(--space-4);
     padding: var(--space-6);
-    background-color: rgba(20, 22, 42, 0.72);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
+    background-color: rgba(7, 19, 36, 0.84);
     overflow-y: auto;
     overscroll-behavior: contain;
 }
 
 .play-overlay--loading {
-    background-color: rgba(247, 247, 252, 0.94);
-    backdrop-filter: none;
+    background-color: rgba(7, 19, 36, 0.96);
 }
 
 .play-overlay--ready {
     background:
-        radial-gradient(110% 130% at 12% 8%, rgba(118, 87, 232, 0.38) 0%, transparent 55%),
-        radial-gradient(95% 115% at 92% 96%, rgba(56, 207, 163, 0.2) 0%, transparent 52%),
-        radial-gradient(80% 90% at 78% 18%, rgba(255, 181, 71, 0.12) 0%, transparent 55%),
-        #14172b;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
+        radial-gradient(110% 130% at 12% 8%, rgba(40, 120, 240, 0.36) 0%, transparent 55%),
+        radial-gradient(95% 115% at 92% 96%, rgba(32, 217, 232, 0.24) 0%, transparent 52%),
+        radial-gradient(80% 90% at 78% 18%, rgba(165, 243, 252, 0.14) 0%, transparent 55%),
+        #071324;
 }
 
 .play-spinner {
     width: 36px;
     height: 36px;
-    border-radius: var(--radius-full);
+    border-radius: 0;
     border: 3px solid var(--color-primary-soft);
-    border-top-color: var(--color-primary);
+    border-top-color: var(--el-secondary);
     animation: pg-spin 0.75s linear infinite;
 }
 
@@ -187,9 +210,9 @@
     width: 100%;
     max-width: 480px;
     padding: var(--space-6);
-    border-radius: var(--radius-xl);
+    border-radius: var(--radius-md);
     background-color: var(--color-surface);
-    border: 1px solid var(--color-border);
+    border: 2px solid var(--color-border-strong);
     box-shadow: var(--shadow-lg);
     display: flex;
     flex-direction: column;
@@ -206,15 +229,15 @@
 .play-overlay__controls {
     width: 100%;
     padding: var(--space-3) var(--space-4);
-    border-radius: var(--radius-md);
-    background-color: var(--color-background);
-    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-background-alt);
+    border: 1.5px solid var(--color-border);
     font-size: var(--text-caption);
     color: var(--color-muted);
 }
 
 .play-overlay__controls strong {
-    color: var(--color-text);
+    color: var(--el-accent);
 }
 
 .play-overlay__identity,
@@ -277,24 +300,27 @@
 
 .gameover-stat {
     padding: var(--space-3) var(--space-4);
-    border-radius: var(--radius-md);
-    background-color: var(--color-background);
-    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-background-alt);
+    border: 1.5px solid var(--color-border);
     display: flex;
     flex-direction: column;
     gap: 2px;
 }
 
 .gameover-stat__label {
-    font-size: var(--text-xs);
+    font-family: var(--font-pixel-ui);
+    font-size: 0.65rem;
+    text-transform: uppercase;
     color: var(--color-muted);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-bold);
 }
 
 .gameover-stat__value {
+    font-family: var(--font-pixel-ui);
     font-size: var(--text-card);
     font-weight: var(--weight-bold);
-    color: var(--color-primary);
+    color: var(--el-accent);
     font-variant-numeric: tabular-nums;
 }
 

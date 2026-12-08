@@ -1,5 +1,8 @@
 /* ==========================================================================
-   Self-hosted Inter Font Family (Pinned Local Assets)
+   Self-hosted Fonts (Pinned Local Assets — Zero External CDN Dependency)
+   - Inter (Primary sans-serif for body, descriptions, forms, admin)
+   - Pixelify Sans (Pixel display font for hero & section headings)
+   - Silkscreen (Crisp pixel UI font for badges, scores, numbers, labels)
    ========================================================================== */
 
 @font-face {
@@ -32,4 +35,36 @@
     font-weight: 700;
     font-display: swap;
     src: url('../fonts/inter/inter-latin-700-normal.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'Pixelify Sans';
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+    src: url('../fonts/pixelify-sans/pixelify-sans-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'Pixelify Sans';
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+    src: url('../fonts/pixelify-sans/pixelify-sans-latin-700-normal.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'Silkscreen';
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url('../fonts/silkscreen/silkscreen-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'Silkscreen';
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+    src: url('../fonts/silkscreen/silkscreen-latin-700-normal.woff2') format('woff2');
 }

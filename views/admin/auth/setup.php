@@ -13,7 +13,7 @@ $oldData = isset($old) && is_array($old) ? $old : [];
 ?>
 <section class="surface-card admin-auth-card" aria-labelledby="admin-setup-title">
     <div class="admin-auth-card__brand">
-        <span class="admin-brand__mark" aria-hidden="true">P</span>
+        <span class="admin-brand__mark" aria-hidden="true"><?= function_exists('pg_pixel_svg') ? pg_pixel_svg('logo-mark') : 'P' ?></span>
         <div>
             <span class="eyebrow">One-Time Setup</span>
             <h1 id="admin-setup-title" class="heading-section">Create CEO Account</h1>

@@ -1,73 +1,94 @@
 /* ==========================================================================
-   Playground Design Tokens
-   Source: docs/DESIGN.md
+   Playground Design Tokens — Five-Element Pixel Design System
+   Base :root preserves clean light Admin usability; .pg-public + .theme-*
+   apply the five elemental pixel themes across public pages.
    ========================================================================== */
 
 :root {
-    /* Color System */
+    /* Base Palette (Neutral Light — Admin & Safe Fallback) */
     --color-primary: #7657E8;
     --color-primary-hover: #6444DC;
     --color-primary-active: #5637CB;
     --color-primary-soft: rgba(118, 87, 232, 0.12);
     --color-primary-ring: rgba(118, 87, 232, 0.35);
+    --color-on-primary: #FFFFFF;
 
     --color-secondary: #FFB547;
     --color-secondary-hover: #F2A22E;
     --color-secondary-soft: rgba(255, 181, 71, 0.18);
     --color-secondary-text: #9A5B00;
+    --color-on-secondary: #1E182B;
 
     --color-accent: #38CFA3;
     --color-accent-hover: #29B88E;
     --color-accent-soft: rgba(56, 207, 163, 0.16);
     --color-accent-text: #137A5C;
+    --color-on-accent: #0B261E;
 
     --color-danger: #E5486D;
-    --color-danger-soft: rgba(229, 72, 109, 0.12);
+    --color-danger-soft: rgba(229, 72, 109, 0.14);
     --color-danger-text: #B42346;
 
-    --color-background: #F7F7FC;
+    --color-background: #F6F7FB;
+    --color-background-alt: #EEF0F8;
     --color-surface: #FFFFFF;
     --color-surface-alt: #F1EFFA;
     --color-surface-elevated: #FFFFFF;
 
     --color-text: #202033;
-    --color-muted: #77778B;
-    --color-border: #E9E8F0;
-    --color-border-strong: #D5D2E3;
+    --color-text-bright: #141424;
+    --color-muted: #6C6C82;
+    --color-border: #E2E1EE;
+    --color-border-strong: #C9C6DC;
 
-    /* Gradients */
+    /* Shared Element Tokens (Overridden by .theme-fire/water/earth/air/light) */
+    --el-primary: #7657E8;
+    --el-secondary: #FFB547;
+    --el-accent: #38CFA3;
+    --el-ink: #7657E8;
+    --el-shadow-color: rgba(32, 32, 51, 0.12);
+    --el-glow: rgba(118, 87, 232, 0.22);
+    --el-header-bg: rgba(246, 247, 251, 0.92);
+    --el-header-bg-scrolled: rgba(255, 255, 255, 0.96);
+    --el-grid-line: rgba(118, 87, 232, 0.05);
+    --el-btn-primary-bg: linear-gradient(180deg, #7657E8 0%, #5F41D4 100%);
+    --el-btn-primary-hover: linear-gradient(180deg, #8468EE 0%, #6A4CE0 100%);
+
+    /* Legacy Gradients (Preserved for Admin & Game CSS Compatibility) */
     --gradient-purple-violet: linear-gradient(135deg, #7657E8 0%, #9B6CFF 100%);
     --gradient-purple-pink: linear-gradient(135deg, #7657E8 0%, #EC5FA7 100%);
     --gradient-purple-blue: linear-gradient(135deg, #7657E8 0%, #4B8BFF 100%);
-    --gradient-hero-surface: radial-gradient(circle at 12% 18%, rgba(118, 87, 232, 0.14) 0%, transparent 45%),
-                             radial-gradient(circle at 88% 22%, rgba(56, 207, 163, 0.12) 0%, transparent 40%),
-                             radial-gradient(circle at 75% 85%, rgba(255, 181, 71, 0.12) 0%, transparent 42%);
-    --gradient-card-overlay: linear-gradient(180deg, rgba(32, 32, 51, 0) 35%, rgba(32, 32, 51, 0.78) 100%);
+    --gradient-hero-surface: radial-gradient(circle at 12% 18%, rgba(118, 87, 232, 0.12) 0%, transparent 45%),
+                             radial-gradient(circle at 88% 22%, rgba(56, 207, 163, 0.10) 0%, transparent 40%);
+    --gradient-card-overlay: linear-gradient(180deg, rgba(16, 12, 24, 0.08) 25%, rgba(10, 8, 16, 0.88) 100%);
 
     /* Typography */
     --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    --font-pixel: 'Pixelify Sans', 'Inter', sans-serif;
+    --font-pixel-ui: 'Silkscreen', 'Inter', monospace;
 
-    --text-hero: clamp(2.5rem, 4.8vw, 4.375rem);      /* 40px -> 70px (56-72px desktop) */
-    --text-section: clamp(1.875rem, 2.8vw, 2.5rem);   /* 30px -> 40px */
-    --text-title-md: clamp(1.375rem, 2vw, 1.625rem);  /* 22px -> 26px */
-    --text-card: clamp(1.125rem, 1.4vw, 1.375rem);    /* 18px -> 22px */
-    --text-body: 1rem;                                /* 16px */
-    --text-body-sm: 0.875rem;                         /* 14px */
-    --text-caption: 0.8125rem;                        /* 13px */
-    --text-xs: 0.75rem;                               /* 12px */
+    --text-hero: clamp(2.5rem, 5vw, 4.5rem);        /* 40px -> 72px */
+    --text-section: clamp(1.75rem, 2.8vw, 2.5rem);   /* 28px -> 40px */
+    --text-title-md: clamp(1.3rem, 2vw, 1.625rem);   /* 21px -> 26px */
+    --text-card: clamp(1.125rem, 1.4vw, 1.35rem);    /* 18px -> 22px */
+    --text-body: 1rem;                               /* 16px */
+    --text-body-sm: 0.875rem;                        /* 14px */
+    --text-caption: 0.8125rem;                       /* 13px */
+    --text-xs: 0.75rem;                              /* 12px */
 
     --weight-regular: 400;
     --weight-medium: 500;
     --weight-semibold: 600;
     --weight-bold: 700;
 
-    --leading-tight: 1.12;
-    --leading-snug: 1.3;
+    --leading-tight: 1.06;
+    --leading-snug: 1.24;
     --leading-normal: 1.6;
 
-    --tracking-tight: -0.03em;
-    --tracking-snug: -0.015em;
-    --tracking-wide: 0.04em;
+    --tracking-tight: -0.02em;
+    --tracking-snug: -0.01em;
+    --tracking-wide: 0.06em;
+    --tracking-pixel: 0.08em;
 
     /* Spacing Scale */
     --space-1: 0.25rem;   /* 4px */
@@ -90,38 +111,382 @@
     --section-gap: var(--space-16);
     --card-padding: var(--space-6);
 
-    /* Border Radius */
-    --radius-xs: 6px;
-    --radius-sm: 8px;
-    --radius-md: 12px;
-    --radius-lg: 18px;
-    --radius-xl: 24px;
+    /* Crisp Pixel-Compatible Radii (Default subtle rounded for Admin) */
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 10px;
+    --radius-xl: 12px;
     --radius-full: 9999px;
+
+    /* Pixel Border & Shadow Primitives */
+    --px-border-width: 2px;
+    --px-shadow-sm: 3px 3px 0 var(--el-shadow-color);
+    --px-shadow-md: 4px 4px 0 var(--el-shadow-color);
+    --px-shadow-lg: 6px 6px 0 var(--el-shadow-color);
 
     /* Shadows */
     --shadow-xs: 0 2px 6px rgba(32, 32, 51, 0.04);
     --shadow-sm: 0 4px 12px rgba(32, 32, 51, 0.05);
-    --shadow-md: 0 10px 28px rgba(32, 32, 51, 0.08);
-    --shadow-lg: 0 20px 44px rgba(32, 32, 51, 0.12);
-    --shadow-card-hover: 0 18px 38px rgba(118, 87, 232, 0.14);
-    --shadow-primary: 0 10px 24px rgba(118, 87, 232, 0.28);
-    --shadow-primary-hover: 0 14px 30px rgba(118, 87, 232, 0.36);
+    --shadow-md: 0 8px 24px rgba(32, 32, 51, 0.07);
+    --shadow-lg: 0 16px 36px rgba(32, 32, 51, 0.10);
+    --shadow-card-hover: 0 14px 28px rgba(118, 87, 232, 0.14);
+    --shadow-primary: 0 6px 16px rgba(118, 87, 232, 0.24);
+    --shadow-primary-hover: 0 10px 22px rgba(118, 87, 232, 0.34);
     --shadow-focus: 0 0 0 3px var(--color-primary-ring);
 
     /* Transitions */
     --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
-    --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
-    --transition-fast: 180ms var(--ease-standard);
-    --transition-base: 260ms var(--ease-standard);
-    --transition-modal: 300ms var(--ease-standard);
-    --transition-slow: 500ms var(--ease-standard);
+    --ease-step: steps(4, end);
+    --transition-fast: 160ms var(--ease-standard);
+    --transition-base: 240ms var(--ease-standard);
+    --transition-modal: 260ms var(--ease-standard);
+    --transition-slow: 450ms var(--ease-standard);
 
     /* Z-Index */
     --z-base: 1;
     --z-sticky: 100;
     --z-drawer: 120;
+    --z-dropdown: 140;
     --z-backdrop: 190;
     --z-modal: 200;
+}
+
+/* ==========================================================================
+   Public Pixel-Art Surface Geometry Override (.pg-public)
+   ========================================================================== */
+.pg-public {
+    --radius-xs: 2px;
+    --radius-sm: 2px;
+    --radius-md: 4px;
+    --radius-lg: 4px;
+    --radius-xl: 6px;
+    --radius-full: 4px;
+
+    --color-danger: #FF4D6D;
+    --color-danger-soft: rgba(255, 77, 109, 0.18);
+    --color-danger-text: #FF9EB0;
+}
+
+/* ==========================================================================
+   ELEMENT 1: FIRE — Homepage (Energetic, Bold, Competitive, Warm)
+   Primary: #FF6B35 | Secondary: #E83F36 | Accent: #FFC857
+   ========================================================================== */
+.theme-fire {
+    --el-primary: #FF6B35;
+    --el-secondary: #E83F36;
+    --el-accent: #FFC857;
+    --el-ink: #FF8755;
+
+    --color-primary: #FF6B35;
+    --color-primary-hover: #FF804F;
+    --color-primary-active: #E8521E;
+    --color-primary-soft: rgba(255, 107, 53, 0.16);
+    --color-primary-ring: rgba(255, 200, 87, 0.55);
+    --color-on-primary: #140704;
+
+    --color-secondary: #E83F36;
+    --color-secondary-hover: #FF554B;
+    --color-secondary-soft: rgba(232, 63, 54, 0.22);
+    --color-secondary-text: #FF9C96;
+    --color-on-secondary: #FFF8F5;
+
+    --color-accent: #FFC857;
+    --color-accent-hover: #FFD67A;
+    --color-accent-soft: rgba(255, 200, 87, 0.18);
+    --color-accent-text: #FFD57A;
+    --color-on-accent: #1A0D02;
+
+    --color-background: #110A0D;
+    --color-background-alt: #180E12;
+    --color-surface: #1D1217;
+    --color-surface-alt: #27171E;
+    --color-surface-elevated: #311D25;
+
+    --color-text: #FFF6EE;
+    --color-text-bright: #FFFFFF;
+    --color-muted: #D5B1A4;
+    --color-border: #4D2726;
+    --color-border-strong: #FF6B35;
+
+    --el-shadow-color: #060204;
+    --el-glow: rgba(255, 107, 53, 0.26);
+    --el-header-bg: rgba(17, 10, 13, 0.90);
+    --el-header-bg-scrolled: rgba(24, 14, 18, 0.97);
+    --el-grid-line: rgba(255, 107, 53, 0.065);
+    --el-btn-primary-bg: linear-gradient(180deg, #FF7D45 0%, #FF5924 100%);
+    --el-btn-primary-hover: linear-gradient(180deg, #FF925E 0%, #FF6B35 100%);
+
+    --gradient-purple-violet: linear-gradient(135deg, #FF6B35 0%, #E83F36 100%);
+    --gradient-purple-pink: linear-gradient(135deg, #FF6B35 0%, #FFC857 100%);
+    --gradient-purple-blue: linear-gradient(135deg, #E83F36 0%, #FF6B35 100%);
+    --gradient-hero-surface:
+        radial-gradient(ellipse 65% 55% at 78% 18%, rgba(255, 107, 53, 0.20) 0%, transparent 65%),
+        radial-gradient(ellipse 55% 45% at 15% 82%, rgba(232, 63, 54, 0.16) 0%, transparent 60%),
+        radial-gradient(ellipse 40% 35% at 50% 0%, rgba(255, 200, 87, 0.08) 0%, transparent 60%);
+
+    --shadow-sm: 3px 3px 0 #060204;
+    --shadow-md: 4px 4px 0 #060204;
+    --shadow-lg: 6px 6px 0 #060204;
+    --shadow-card-hover: 6px 6px 0 #060204, 0 0 24px rgba(255, 107, 53, 0.22);
+    --shadow-primary: 4px 4px 0 #060204;
+    --shadow-primary-hover: 6px 6px 0 #060204, 0 0 20px rgba(255, 107, 53, 0.35);
+}
+
+/* ==========================================================================
+   ELEMENT 2: WATER — Catalog, Detail, Play Shell (Fluid, Fresh)
+   Primary: #2878F0 | Secondary: #20D9E8 | Accent: #A5F3FC
+   ========================================================================== */
+.theme-water {
+    --el-primary: #2878F0;
+    --el-secondary: #20D9E8;
+    --el-accent: #A5F3FC;
+    --el-ink: #57A3FF;
+
+    --color-primary: #3B8BFF;
+    --color-primary-hover: #579EFF;
+    --color-primary-active: #1D64D2;
+    --color-primary-soft: rgba(40, 120, 240, 0.20);
+    --color-primary-ring: rgba(32, 217, 232, 0.55);
+    --color-on-primary: #FFFFFF;
+
+    --color-secondary: #20D9E8;
+    --color-secondary-hover: #4BE4F0;
+    --color-secondary-soft: rgba(32, 217, 232, 0.18);
+    --color-secondary-text: #7AEBF5;
+    --color-on-secondary: #031926;
+
+    --color-accent: #A5F3FC;
+    --color-accent-hover: #CCF8FE;
+    --color-accent-soft: rgba(165, 243, 252, 0.15);
+    --color-accent-text: #A5F3FC;
+    --color-on-accent: #041A29;
+
+    --color-background: #071324;
+    --color-background-alt: #0B1B33;
+    --color-surface: #0F2340;
+    --color-surface-alt: #152D52;
+    --color-surface-elevated: #1A3764;
+
+    --color-text: #EFF7FF;
+    --color-text-bright: #FFFFFF;
+    --color-muted: #9DC0E6;
+    --color-border: #1F477A;
+    --color-border-strong: #20D9E8;
+
+    --el-shadow-color: #030914;
+    --el-glow: rgba(32, 217, 232, 0.24);
+    --el-header-bg: rgba(7, 19, 36, 0.90);
+    --el-header-bg-scrolled: rgba(11, 27, 51, 0.97);
+    --el-grid-line: rgba(32, 217, 232, 0.065);
+    --el-btn-primary-bg: linear-gradient(180deg, #3484F7 0%, #1C5EC7 100%);
+    --el-btn-primary-hover: linear-gradient(180deg, #4D96FF 0%, #2878F0 100%);
+
+    --gradient-purple-violet: linear-gradient(135deg, #2878F0 0%, #20D9E8 100%);
+    --gradient-purple-pink: linear-gradient(135deg, #20D9E8 0%, #A5F3FC 100%);
+    --gradient-purple-blue: linear-gradient(135deg, #1E5EC7 0%, #20D9E8 100%);
+    --gradient-hero-surface:
+        radial-gradient(ellipse 70% 55% at 85% 15%, rgba(32, 217, 232, 0.16) 0%, transparent 65%),
+        radial-gradient(ellipse 60% 50% at 12% 85%, rgba(40, 120, 240, 0.20) 0%, transparent 60%);
+
+    --shadow-sm: 3px 3px 0 #030914;
+    --shadow-md: 4px 4px 0 #030914;
+    --shadow-lg: 6px 6px 0 #030914;
+    --shadow-card-hover: 6px 6px 0 #030914, 0 0 24px rgba(32, 217, 232, 0.22);
+    --shadow-primary: 4px 4px 0 #030914;
+    --shadow-primary-hover: 6px 6px 0 #030914, 0 0 20px rgba(40, 120, 240, 0.35);
+}
+
+/* ==========================================================================
+   ELEMENT 3: EARTH — Leaderboard & Championship (Grounded, Competitive)
+   Primary: #279B63 | Secondary: #A3E635 | Accent: #FACC15
+   ========================================================================== */
+.theme-earth {
+    --el-primary: #279B63;
+    --el-secondary: #A3E635;
+    --el-accent: #FACC15;
+    --el-ink: #A3E635;
+
+    --color-primary: #2EB876;
+    --color-primary-hover: #3BC885;
+    --color-primary-active: #1D7E50;
+    --color-primary-soft: rgba(39, 155, 99, 0.22);
+    --color-primary-ring: rgba(163, 230, 53, 0.55);
+    --color-on-primary: #FFFFFF;
+
+    --color-secondary: #A3E635;
+    --color-secondary-hover: #B8EE5E;
+    --color-secondary-soft: rgba(163, 230, 53, 0.16);
+    --color-secondary-text: #B9F05B;
+    --color-on-secondary: #08180D;
+
+    --color-accent: #FACC15;
+    --color-accent-hover: #FDE047;
+    --color-accent-soft: rgba(250, 204, 21, 0.18);
+    --color-accent-text: #FCD34D;
+    --color-on-accent: #1A1202;
+
+    --color-background: #0A1611;
+    --color-background-alt: #0F2018;
+    --color-surface: #13281E;
+    --color-surface-alt: #1A3628;
+    --color-surface-elevated: #214433;
+
+    --color-text: #F2FBF5;
+    --color-text-bright: #FFFFFF;
+    --color-muted: #A6CCB8;
+    --color-border: #26543E;
+    --color-border-strong: #A3E635;
+
+    --el-shadow-color: #040A07;
+    --el-glow: rgba(163, 230, 53, 0.20);
+    --el-header-bg: rgba(10, 22, 17, 0.90);
+    --el-header-bg-scrolled: rgba(15, 32, 24, 0.97);
+    --el-grid-line: rgba(163, 230, 53, 0.055);
+    --el-btn-primary-bg: linear-gradient(180deg, #279B63 0%, #1B784B 100%);
+    --el-btn-primary-hover: linear-gradient(180deg, #2EB373 0%, #228D59 100%);
+
+    --gradient-purple-violet: linear-gradient(135deg, #279B63 0%, #A3E635 100%);
+    --gradient-purple-pink: linear-gradient(135deg, #A3E635 0%, #FACC15 100%);
+    --gradient-purple-blue: linear-gradient(135deg, #1F7D50 0%, #A3E635 100%);
+    --gradient-hero-surface:
+        radial-gradient(ellipse 68% 55% at 84% 18%, rgba(163, 230, 53, 0.14) 0%, transparent 65%),
+        radial-gradient(ellipse 58% 48% at 12% 84%, rgba(39, 155, 99, 0.20) 0%, transparent 60%);
+
+    --shadow-sm: 3px 3px 0 #040A07;
+    --shadow-md: 4px 4px 0 #040A07;
+    --shadow-lg: 6px 6px 0 #040A07;
+    --shadow-card-hover: 6px 6px 0 #040A07, 0 0 22px rgba(163, 230, 53, 0.20);
+    --shadow-primary: 4px 4px 0 #040A07;
+    --shadow-primary-hover: 6px 6px 0 #040A07, 0 0 18px rgba(39, 155, 99, 0.35);
+}
+
+/* ==========================================================================
+   ELEMENT 4: AIR — Categories & Category Detail (Futuristic, Light, Airy)
+   Primary: #7657E8 | Secondary: #C084FC | Accent: #E9D5FF
+   ========================================================================== */
+.theme-air {
+    --el-primary: #7657E8;
+    --el-secondary: #C084FC;
+    --el-accent: #E9D5FF;
+    --el-ink: #C084FC;
+
+    --color-primary: #8C6FF2;
+    --color-primary-hover: #9F87F6;
+    --color-primary-active: #5F3FD4;
+    --color-primary-soft: rgba(118, 87, 232, 0.24);
+    --color-primary-ring: rgba(192, 132, 252, 0.55);
+    --color-on-primary: #FFFFFF;
+
+    --color-secondary: #C084FC;
+    --color-secondary-hover: #D0A3FD;
+    --color-secondary-soft: rgba(192, 132, 252, 0.18);
+    --color-secondary-text: #DBB8FE;
+    --color-on-secondary: #16092B;
+
+    --color-accent: #E9D5FF;
+    --color-accent-hover: #F3E8FF;
+    --color-accent-soft: rgba(233, 213, 255, 0.15);
+    --color-accent-text: #E9D5FF;
+    --color-on-accent: #180B30;
+
+    --color-background: #0E0A1D;
+    --color-background-alt: #15102B;
+    --color-surface: #1B1538;
+    --color-surface-alt: #231C47;
+    --color-surface-elevated: #2C2358;
+
+    --color-text: #F9F5FF;
+    --color-text-bright: #FFFFFF;
+    --color-muted: #C2B6E8;
+    --color-border: #3C2F70;
+    --color-border-strong: #C084FC;
+
+    --el-shadow-color: #060410;
+    --el-glow: rgba(192, 132, 252, 0.26);
+    --el-header-bg: rgba(14, 10, 29, 0.90);
+    --el-header-bg-scrolled: rgba(21, 16, 43, 0.97);
+    --el-grid-line: rgba(192, 132, 252, 0.065);
+    --el-btn-primary-bg: linear-gradient(180deg, #8366F0 0%, #6140D6 100%);
+    --el-btn-primary-hover: linear-gradient(180deg, #957BF5 0%, #7657E8 100%);
+
+    --gradient-purple-violet: linear-gradient(135deg, #7657E8 0%, #C084FC 100%);
+    --gradient-purple-pink: linear-gradient(135deg, #C084FC 0%, #E9D5FF 100%);
+    --gradient-purple-blue: linear-gradient(135deg, #6242D6 0%, #C084FC 100%);
+    --gradient-hero-surface:
+        radial-gradient(ellipse 68% 55% at 85% 15%, rgba(192, 132, 252, 0.18) 0%, transparent 65%),
+        radial-gradient(ellipse 58% 48% at 15% 84%, rgba(118, 87, 232, 0.22) 0%, transparent 60%);
+
+    --shadow-sm: 3px 3px 0 #060410;
+    --shadow-md: 4px 4px 0 #060410;
+    --shadow-lg: 6px 6px 0 #060410;
+    --shadow-card-hover: 6px 6px 0 #060410, 0 0 24px rgba(192, 132, 252, 0.24);
+    --shadow-primary: 4px 4px 0 #060410;
+    --shadow-primary-hover: 6px 6px 0 #060410, 0 0 20px rgba(118, 87, 232, 0.38);
+}
+
+/* ==========================================================================
+   ELEMENT 5: LIGHT — Player Profile, History, Statistics (Radiant, Personal)
+   Primary: #F4B942 | Secondary: #F59E0B | Accent: #FFF0B3
+   ========================================================================== */
+.theme-light {
+    --el-primary: #F4B942;
+    --el-secondary: #F59E0B;
+    --el-accent: #FFF0B3;
+    --el-ink: #FFD166;
+
+    --color-primary: #F4B942;
+    --color-primary-hover: #F7C860;
+    --color-primary-active: #D99B1F;
+    --color-primary-soft: rgba(244, 185, 66, 0.20);
+    --color-primary-ring: rgba(255, 240, 179, 0.55);
+    --color-on-primary: #1A1203;
+
+    --color-secondary: #F59E0B;
+    --color-secondary-hover: #FBB43A;
+    --color-secondary-soft: rgba(245, 158, 11, 0.18);
+    --color-secondary-text: #FCD34D;
+    --color-on-secondary: #1B1203;
+
+    --color-accent: #FFF0B3;
+    --color-accent-hover: #FFF7D6;
+    --color-accent-soft: rgba(255, 240, 179, 0.15);
+    --color-accent-text: #FFF0B3;
+    --color-on-accent: #1A1203;
+
+    --color-background: #171006;
+    --color-background-alt: #201609;
+    --color-surface: #291D0D;
+    --color-surface-alt: #332513;
+    --color-surface-elevated: #3E2D17;
+
+    --color-text: #FFF9EC;
+    --color-text-bright: #FFFFFF;
+    --color-muted: #D8C59B;
+    --color-border: #574723;
+    --color-border-strong: #F4B942;
+
+    --el-shadow-color: #080501;
+    --el-glow: rgba(244, 185, 66, 0.26);
+    --el-header-bg: rgba(23, 16, 6, 0.90);
+    --el-header-bg-scrolled: rgba(32, 22, 9, 0.97);
+    --el-grid-line: rgba(244, 185, 66, 0.06);
+    --el-btn-primary-bg: linear-gradient(180deg, #F7C65C 0%, #DE9D1F 100%);
+    --el-btn-primary-hover: linear-gradient(180deg, #FFD47A 0%, #F4B942 100%);
+
+    --gradient-purple-violet: linear-gradient(135deg, #F4B942 0%, #F59E0B 100%);
+    --gradient-purple-pink: linear-gradient(135deg, #F59E0B 0%, #FFF0B3 100%);
+    --gradient-purple-blue: linear-gradient(135deg, #D99B1F 0%, #F4B942 100%);
+    --gradient-hero-surface:
+        radial-gradient(ellipse 68% 55% at 85% 15%, rgba(255, 240, 179, 0.16) 0%, transparent 65%),
+        radial-gradient(ellipse 58% 48% at 12% 84%, rgba(244, 185, 66, 0.22) 0%, transparent 60%);
+
+    --shadow-sm: 3px 3px 0 #080501;
+    --shadow-md: 4px 4px 0 #080501;
+    --shadow-lg: 6px 6px 0 #080501;
+    --shadow-card-hover: 6px 6px 0 #080501, 0 0 24px rgba(244, 185, 66, 0.24);
+    --shadow-primary: 4px 4px 0 #080501;
+    --shadow-primary-hover: 6px 6px 0 #080501, 0 0 20px rgba(244, 185, 66, 0.38);
 }
 
 @media (max-width: 768px) {

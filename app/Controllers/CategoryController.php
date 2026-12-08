@@ -21,6 +21,8 @@ class CategoryController extends BaseController
         $totalActiveGames = $gameModel->countActiveGames();
 
         $this->render('categories/index', [
+            'elementTheme' => 'air',
+            'useGsap' => true,
             'pageTitle' => 'Game Categories — ' . app_config('name'),
             'metaDescription' => 'Browse all game genres on Playground — Adventure, Arcade, Puzzle, Action, Quiz, and more.',
             'categories' => $categories,
@@ -72,6 +74,8 @@ class CategoryController extends BaseController
             : 'Browse playable ' . $categoryName . ' mini-games directly in your browser on Playground.';
 
         $this->render('categories/show', [
+            'elementTheme' => 'air',
+            'useGsap' => true,
             'pageTitle' => $categoryName . ' Games — ' . app_config('name'),
             'metaDescription' => $metaDescription,
             'category' => $category,

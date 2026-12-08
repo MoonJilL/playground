@@ -107,19 +107,19 @@ $hasBest = $personalBest !== null;
             <div class="play-hud" role="region" aria-label="Game scoreboard">
                 <div class="surface-card play-hud__item">
                     <span class="play-hud__label">Current Score</span>
-                    <span class="play-hud__value" data-hud-score>0</span>
+                    <span class="play-hud__value pixel-num" data-hud-score>0</span>
                 </div>
 
                 <div class="surface-card play-hud__item">
                     <span class="play-hud__label">Your Best</span>
-                    <span class="play-hud__value" data-hud-best>
+                    <span class="play-hud__value pixel-num" data-hud-best>
                         <?= $hasBest ? e(number_format($bestScore)) : '—' ?>
                     </span>
                 </div>
 
                 <div class="surface-card play-hud__item">
                     <span class="play-hud__label">Duration</span>
-                    <span class="play-hud__value" data-hud-time>00:00</span>
+                    <span class="play-hud__value pixel-num" data-hud-time>00:00</span>
                 </div>
 
                 <div class="surface-card play-hud__item play-hud__item--player">
@@ -132,7 +132,7 @@ $hasBest = $personalBest !== null;
 
             <div
                 id="game-stage"
-                class="surface-card play-stage"
+                class="surface-card play-stage px-frame"
                 data-game-stage
                 style="--pg-stage-aspect: <?= e($stageAspect) ?>;"
             >
@@ -220,7 +220,7 @@ $hasBest = $personalBest !== null;
             aria-labelledby="gameover-title"
             hidden
         >
-            <div class="modal gameover-modal">
+            <div class="modal gameover-modal px-frame">
                 <div class="gameover-modal__head">
                     <span class="badge badge--secondary">Run Complete</span>
                     <span class="badge badge--accent" data-gameover-new-best hidden>New Personal Best!</span>
@@ -231,15 +231,15 @@ $hasBest = $personalBest !== null;
                 <div class="gameover-stats">
                     <div class="gameover-stat">
                         <span class="gameover-stat__label">Final Score</span>
-                        <span class="gameover-stat__value" data-gameover-score>0</span>
+                        <span class="gameover-stat__value pixel-num" data-gameover-score>0</span>
                     </div>
                     <div class="gameover-stat">
                         <span class="gameover-stat__label">Duration</span>
-                        <span class="gameover-stat__value" data-gameover-duration>0s</span>
+                        <span class="gameover-stat__value pixel-num" data-gameover-duration>0s</span>
                     </div>
                     <div class="gameover-stat">
                         <span class="gameover-stat__label">Personal Best</span>
-                        <span class="gameover-stat__value" data-gameover-best>0</span>
+                        <span class="gameover-stat__value pixel-num" data-gameover-best>0</span>
                     </div>
                 </div>
 

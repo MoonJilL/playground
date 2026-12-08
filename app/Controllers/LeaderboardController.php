@@ -36,6 +36,8 @@ class LeaderboardController extends BaseController
         $currentPlayer = PlayerIdentity::current();
 
         $this->render('leaderboard/index', [
+            'elementTheme' => 'earth',
+            'useGsap' => true,
             'pageTitle' => 'Global Leaderboard — ' . app_config('name'),
             'metaDescription' => 'See the top-ranked players across all active games on Playground and explore per-game leaderboards.',
             'summary' => $summary,
@@ -98,6 +100,8 @@ class LeaderboardController extends BaseController
         $currentPlayer = PlayerIdentity::current();
 
         $this->render('leaderboard/game', [
+            'elementTheme' => 'earth',
+            'useGsap' => true,
             'pageTitle' => (string) $game['title'] . ' Leaderboard — ' . app_config('name'),
             'metaDescription' => 'View the highest scores and player rankings for ' . (string) $game['title'] . ' on Playground.',
             'game' => $game,

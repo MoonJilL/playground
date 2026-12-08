@@ -62,7 +62,12 @@ $pageWindowEnd = min($pages, $page + 2);
 ?>
 
 <section class="lb-hero lb-hero--game" aria-labelledby="lb-game-heading">
-    <div class="container">
+    <div class="el-decor-layer" aria-hidden="true">
+        <span class="el-sprite lb-hero__gem el-sprite--float el-sprite--hide-mobile">
+            <?= pg_pixel_svg('earth-gem') ?>
+        </span>
+    </div>
+    <div class="container lb-hero__container">
         <nav class="lb-breadcrumb" aria-label="Breadcrumb">
             <a href="<?= e(url('/')) ?>">Home</a>
             <span class="lb-breadcrumb__sep" aria-hidden="true">/</span>
@@ -72,7 +77,7 @@ $pageWindowEnd = min($pages, $page + 2);
         </nav>
 
         <div class="lb-game-hero">
-            <div class="lb-game-hero__media">
+            <div class="lb-game-hero__media px-frame px-scanlines" data-hero-anim>
                 <?php if ($thumbExists): ?>
                     <img
                         src="<?= e(asset($thumbnail)) ?>"
@@ -88,9 +93,9 @@ $pageWindowEnd = min($pages, $page + 2);
                 <?php endif; ?>
             </div>
 
-            <div class="lb-game-hero__copy">
+            <div class="lb-game-hero__copy" data-hero-anim>
                 <div class="lb-game-hero__badges">
-                    <span class="eyebrow">Game Leaderboard</span>
+                    <span class="eyebrow">Earth Realm // Game Ranks</span>
                     <?php if ($categoryName !== ''): ?>
                         <span class="badge badge--primary"><?= e($categoryName) ?></span>
                     <?php endif; ?>
@@ -108,18 +113,18 @@ $pageWindowEnd = min($pages, $page + 2);
                 </div>
             </div>
 
-            <div class="lb-game-hero__stats">
-                <div class="surface-card stat-card lb-stat">
+            <div class="lb-game-hero__stats" data-hero-anim>
+                <div class="surface-card stat-card lb-stat px-frame">
                     <span class="stat-card__label">Ranked Players</span>
-                    <span class="stat-card__value"><?= e(number_format((int) $sum['ranked_players'])) ?></span>
+                    <span class="stat-card__value pixel-num"><?= e(number_format((int) $sum['ranked_players'])) ?></span>
                 </div>
-                <div class="surface-card stat-card lb-stat">
+                <div class="surface-card stat-card lb-stat px-frame">
                     <span class="stat-card__label">Total Runs</span>
-                    <span class="stat-card__value"><?= e(number_format((int) $sum['total_runs'])) ?></span>
+                    <span class="stat-card__value pixel-num"><?= e(number_format((int) $sum['total_runs'])) ?></span>
                 </div>
-                <div class="surface-card stat-card lb-stat">
+                <div class="surface-card stat-card lb-stat px-frame">
                     <span class="stat-card__label">Top Score</span>
-                    <span class="stat-card__value">
+                    <span class="stat-card__value pixel-num">
                         <?= $sum['top_score'] !== null ? e(number_format((int) $sum['top_score'])) : '—' ?>
                     </span>
                 </div>
@@ -129,6 +134,9 @@ $pageWindowEnd = min($pages, $page + 2);
         <div class="lb-switcher-wrap">
             <?php partial('components/leaderboard-switcher', ['games' => $gameList, 'activeSlug' => $gameSlug]); ?>
         </div>
+    </div>
+    <div class="px-divider lb-hero__terrain" aria-hidden="true">
+        <?= pg_pixel_svg('earth-terrain-strip') ?>
     </div>
 </section>
 
@@ -185,7 +193,7 @@ $pageWindowEnd = min($pages, $page + 2);
                                     ?>
                                     <tr class="<?= $isViewer ? 'is-viewer' : '' ?>" data-rank-row="<?= e((string) $rank) ?>">
                                         <td data-label="Rank" class="lb-rank-cell">
-                                            <span class="lb-rank-num">#<?= e((string) $rank) ?></span>
+                                            <span class="lb-rank-num pixel-num">#<?= e((string) $rank) ?></span>
                                         </td>
                                         <td data-label="Player">
                                             <div class="lb-player-cell">
@@ -196,7 +204,7 @@ $pageWindowEnd = min($pages, $page + 2);
                                                 <?php endif; ?>
                                             </div>
                                         </td>
-                                        <td data-label="Best Score" class="lb-score-cell">
+                                        <td data-label="Best Score" class="lb-score-cell pixel-num">
                                             <?= e(number_format((int) ($entry['best_score'] ?? 0))) ?>
                                         </td>
                                         <td data-label="Runs">

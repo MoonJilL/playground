@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 /**
+ * Top-Three Championship Podium — ELEMENT 3: EARTH THEME
+ *
  * @var array<int, array<string, mixed>> $podiumEntries
  * @var string $mode 'global'|'game'
  * @var int $currentPlayerId
@@ -34,10 +36,17 @@ $tierLabels = [
     2 => '2nd Place',
     3 => '3rd Place',
 ];
+
+$tierSprites = [
+    1 => 'earth-trophy',
+    2 => 'earth-medal-2',
+    3 => 'earth-medal-3',
+];
 ?>
-<div class="lb-podium" role="list" aria-label="Top three players">
+<div class="lb-podium" role="list" aria-label="Top three players" data-stagger-group>
     <?php for ($rank = 1; $rank <= 3; $rank++): ?>
         <?php $entry = $entries[$rank - 1] ?? null; ?>
+        <?php $sprite = function_exists('pg_pixel_svg') ? pg_pixel_svg($tierSprites[$rank], 'lb-podium-card__crest') : ''; ?>
         <?php if (is_array($entry)): ?>
             <?php
             $pId = (int) ($entry['player_id'] ?? 0);
@@ -60,9 +69,10 @@ $tierLabels = [
             }
             ?>
             <article
-                class="surface-card lb-podium-card lb-podium-card--rank-<?= e((string) $rank) ?><?= $isViewer ? ' is-viewer' : '' ?>"
+                class="surface-card lb-podium-card lb-podium-card--rank-<?= e((string) $rank) ?> px-frame<?= $isViewer ? ' is-viewer' : '' ?>"
                 role="listitem"
                 data-podium-rank="<?= e((string) $rank) ?>"
+                data-stagger-item
             >
                 <div class="lb-podium-card__top">
                     <span class="lb-rank-pill lb-rank-pill--<?= e((string) $rank) ?>">
@@ -72,6 +82,10 @@ $tierLabels = [
                         <span class="badge badge--accent">You</span>
                     <?php endif; ?>
                 </div>
+
+                <?php if ($sprite !== ''): ?>
+                    <div class="lb-podium-card__crest-wrap" aria-hidden="true"><?= $sprite ?></div>
+                <?php endif; ?>
 
                 <div class="lb-podium-card__avatar" aria-hidden="true">
                     <?= e($initialsOf($nickname)) ?>
@@ -83,7 +97,7 @@ $tierLabels = [
                     <span class="lb-podium-card__score-label">
                         <?= $lbMode === 'game' ? 'Best Score' : 'Total Best Score' ?>
                     </span>
-                    <span class="lb-podium-card__score"><?= e(number_format($scoreVal)) ?></span>
+                    <span class="lb-podium-card__score pixel-num"><?= e(number_format($scoreVal)) ?></span>
                 </div>
 
                 <p class="lb-podium-card__meta"><?= e($metaLine) ?></p>
@@ -93,12 +107,17 @@ $tierLabels = [
                 class="surface-card lb-podium-card lb-podium-card--rank-<?= e((string) $rank) ?> lb-podium-card--open"
                 role="listitem"
                 data-podium-open="<?= e((string) $rank) ?>"
+                data-stagger-item
             >
                 <div class="lb-podium-card__top">
                     <span class="lb-rank-pill lb-rank-pill--<?= e((string) $rank) ?>">
                         #<?= e((string) $rank) ?> <?= e($tierLabels[$rank]) ?>
                     </span>
                 </div>
+
+                <?php if ($sprite !== ''): ?>
+                    <div class="lb-podium-card__crest-wrap" aria-hidden="true"><?= $sprite ?></div>
+                <?php endif; ?>
 
                 <div class="lb-podium-card__avatar lb-podium-card__avatar--open" aria-hidden="true">?</div>
 

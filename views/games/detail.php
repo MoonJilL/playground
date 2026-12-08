@@ -37,7 +37,12 @@ $relatedHeading = $categoryName !== '' ? 'More ' . $categoryName . ' Games' : 'R
 ?>
 
 <section class="detail-hero" aria-labelledby="game-title">
-    <div class="container">
+    <div class="el-decor-layer" aria-hidden="true">
+        <span class="el-sprite detail-hero__bubbles el-sprite--float-slow el-sprite--hide-mobile">
+            <?= pg_pixel_svg('water-bubbles') ?>
+        </span>
+    </div>
+    <div class="container detail-hero__container">
         <nav class="detail-breadcrumb" aria-label="Breadcrumb">
             <a href="<?= e(url('/')) ?>">Home</a>
             <span class="detail-breadcrumb__sep" aria-hidden="true">/</span>
@@ -47,7 +52,7 @@ $relatedHeading = $categoryName !== '' ? 'More ' . $categoryName . ' Games' : 'R
         </nav>
 
         <div class="detail-hero__grid">
-            <div class="detail-media">
+            <div class="detail-media px-frame px-scanlines" data-hero-anim>
                 <div class="detail-media__badges">
                     <?php if ($isFeatured): ?>
                         <span class="badge badge--secondary">Featured</span>
@@ -73,8 +78,11 @@ $relatedHeading = $categoryName !== '' ? 'More ' . $categoryName . ' Games' : 'R
                 <?php endif; ?>
             </div>
 
-            <div class="detail-summary">
-                <span class="eyebrow">Game Detail</span>
+            <div class="detail-summary" data-hero-anim>
+                <span class="el-badge">
+                    <span class="el-badge__dot" aria-hidden="true"></span>
+                    <span>Water Realm // Game Detail</span>
+                </span>
                 <h1 id="game-title" class="detail-title"><?= e($title) ?></h1>
 
                 <p class="text-lead detail-summary__desc">
@@ -106,6 +114,9 @@ $relatedHeading = $categoryName !== '' ? 'More ' . $categoryName . ' Games' : 'R
                 </p>
             </div>
         </div>
+    </div>
+    <div class="px-divider detail-hero__wave" aria-hidden="true">
+        <?= pg_pixel_svg('water-wave-strip') ?>
     </div>
 </section>
 
@@ -223,6 +234,9 @@ $relatedHeading = $categoryName !== '' ? 'More ' . $categoryName . ' Games' : 'R
                 </article>
             </aside>
         </div>
+    </div>
+    <div class="px-divider detail-hero__wave" aria-hidden="true">
+        <?= pg_pixel_svg('water-wave-strip') ?>
     </div>
 </section>
 

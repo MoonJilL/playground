@@ -50,10 +50,21 @@ $pageWindowEnd = min($pages, $page + 2);
 ?>
 
 <section class="lb-hero" aria-labelledby="lb-heading">
-    <div class="container">
+    <div class="el-decor-layer" aria-hidden="true">
+        <span class="el-sprite lb-hero__tree el-sprite--hide-mobile">
+            <?= pg_pixel_svg('earth-tree') ?>
+        </span>
+        <span class="el-sprite lb-hero__gem el-sprite--float el-sprite--hide-tablet">
+            <?= pg_pixel_svg('earth-gem') ?>
+        </span>
+    </div>
+    <div class="container lb-hero__container">
         <div class="lb-hero__grid">
-            <div class="lb-hero__copy">
-                <span class="eyebrow">Playground Rankings</span>
+            <div class="lb-hero__copy" data-hero-anim>
+                <span class="el-badge">
+                    <span class="el-badge__dot" aria-hidden="true"></span>
+                    <span>Earth Realm // Championship</span>
+                </span>
                 <h1 id="lb-heading" class="heading-section lb-hero__title">Global Leaderboard</h1>
                 <p class="text-lead lb-hero__desc">
                     Global rankings sum each player's personal best score across every active game on Playground.
@@ -64,18 +75,18 @@ $pageWindowEnd = min($pages, $page + 2);
                 </div>
             </div>
 
-            <div class="lb-hero__stats">
-                <div class="surface-card stat-card lb-stat">
+            <div class="lb-hero__stats" data-hero-anim>
+                <div class="surface-card stat-card lb-stat px-frame">
                     <span class="stat-card__label">Ranked Players</span>
-                    <span class="stat-card__value"><?= e(number_format((int) $sum['ranked_players'])) ?></span>
+                    <span class="stat-card__value pixel-num"><?= e(number_format((int) $sum['ranked_players'])) ?></span>
                 </div>
-                <div class="surface-card stat-card lb-stat">
+                <div class="surface-card stat-card lb-stat px-frame">
                     <span class="stat-card__label">Active Runs</span>
-                    <span class="stat-card__value"><?= e(number_format((int) $sum['total_runs'])) ?></span>
+                    <span class="stat-card__value pixel-num"><?= e(number_format((int) $sum['total_runs'])) ?></span>
                 </div>
-                <div class="surface-card stat-card lb-stat">
+                <div class="surface-card stat-card lb-stat px-frame">
                     <span class="stat-card__label">Active Games</span>
-                    <span class="stat-card__value"><?= e(number_format((int) $sum['active_games'])) ?></span>
+                    <span class="stat-card__value pixel-num"><?= e(number_format((int) $sum['active_games'])) ?></span>
                 </div>
             </div>
         </div>
@@ -83,6 +94,9 @@ $pageWindowEnd = min($pages, $page + 2);
         <div class="lb-switcher-wrap">
             <?php partial('components/leaderboard-switcher', ['games' => $gameList, 'activeSlug' => '']); ?>
         </div>
+    </div>
+    <div class="px-divider lb-hero__terrain" aria-hidden="true">
+        <?= pg_pixel_svg('earth-terrain-strip') ?>
     </div>
 </section>
 
@@ -137,7 +151,7 @@ $pageWindowEnd = min($pages, $page + 2);
                                     ?>
                                     <tr class="<?= $isViewer ? 'is-viewer' : '' ?>" data-rank-row="<?= e((string) $rank) ?>">
                                         <td data-label="Rank" class="lb-rank-cell">
-                                            <span class="lb-rank-num">#<?= e((string) $rank) ?></span>
+                                            <span class="lb-rank-num pixel-num">#<?= e((string) $rank) ?></span>
                                         </td>
                                         <td data-label="Player">
                                             <div class="lb-player-cell">
@@ -148,7 +162,7 @@ $pageWindowEnd = min($pages, $page + 2);
                                                 <?php endif; ?>
                                             </div>
                                         </td>
-                                        <td data-label="Total Best Score" class="lb-score-cell">
+                                        <td data-label="Total Best Score" class="lb-score-cell pixel-num">
                                             <?= e(number_format((int) ($entry['total_best_score'] ?? 0))) ?>
                                         </td>
                                         <td data-label="Games Played">
