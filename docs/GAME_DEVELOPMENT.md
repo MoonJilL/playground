@@ -30,15 +30,16 @@ Seluruh game wajib mematuhi spesifikasi produk dan UI pada:
 | 5 | Gem Match | `gem-match` | Vanilla JS + DOM/CSS | Puzzle |
 | 6 | Dungeon Escape | `dungeon-escape` | Phaser.js 3.80.1 | Adventure |
 
-**Status implementasi:** Snake Reloaded (Phase 4.1), Dungeon Escape (Phase 4.2), Pixel Jumper (Phase 4.3), dan Gem Match (Phase 4.4) sudah playable. Space Defender (Phase 4.5) dan Brain Battle (Phase 4.6) menunggu fase implementasinya.
+**Status implementasi:** Snake Reloaded (Phase 4.1), Dungeon Escape (Phase 4.2), Pixel Jumper (Phase 4.3), Gem Match (Phase 4.4), dan Space Defender (Phase 4.5) sudah playable. Brain Battle (Phase 4.6) menunggu fase implementasinya.
 
-### Catatan Integrasi Phaser & DOM Game pada Play Shell (Phase 4.2–4.4)
+### Catatan Integrasi Phaser & DOM Game pada Play Shell (Phase 4.2–4.5)
 
 - `game-bridge.js` memanggil `event.preventDefault()` untuk `Arrow*` dan `Space` saat game berstatus `playing` agar halaman tidak menggulir. Phaser `KeyboardManager` mengabaikan event yang sudah `defaultPrevented`, sehingga game Phaser **tidak boleh** hanya mengandalkan `this.input.keyboard.addKeys()` untuk tombol tersebut.
 - Solusi yang dipakai Dungeon Escape dan Pixel Jumper: modul memasang listener `window` `keydown`/`keyup` sendiri untuk pergerakan (`Arrow`/`WASD`) dan aksi/lompat (`Space`/`J`), lalu membersihkan state tombol saat pause, blur, restart, dan shutdown.
 - Input Phaser tetap aman dipakai untuk tombol yang tidak di-prevent oleh bridge. Jika pola ini dibutuhkan game Phaser berikutnya, ekstrak helper bersama daripada menduplikasi logika.
 - Pixel Jumper memakai stage aspect `16 / 10` (`960×600`) via `aspect_ratio` dan `use_phaser => true` di `games/pixel-jumper/index.php`, serta aset prosedural + Web Audio lokal di `public/assets/games/pixel-jumper/`.
 - Gem Match (Phase 4.4) menggunakan `engine => 'dom'`, `use_phaser => false`, dan `aspect_ratio => '1 / 1'` di `games/gem-match/index.php` dengan board 8×8 Vanilla JS + DOM/SVG + CSS GPU-composited (`translate3d`), Pointer Events terpadu untuk klik/drag/tap/swipe, keyboard navigasi grid, 5 level progresif, Web Audio lokal, serta kalibrasi batas skor `config/games.php` (`max_score=250000`, `max_score_per_second=1000`).
+- Space Defender (Phase 4.5) memakai Phaser 3.80.1 dengan view `960×720` (`aspect_ratio => '4 / 3'`), input keyboard `WASD`/`Arrow` + `Space` serta virtual joystick + tombol Fire multi-touch. Overlap grup-vs-sprite Phaser memberi argumen sprite lebih dulu, sehingga callback collision membaca objek dari argumen kedua. Aset prosedural, Web Audio, wave/power-up terpusat di `public/assets/games/space-defender/`, dan batas skor ada di `config/games.php` (`max_score=500000`, `max_score_per_second=600`).
 
 ---
 
@@ -47,7 +48,7 @@ Seluruh game wajib mematuhi spesifikasi produk dan UI pada:
 Pemeriksaan terhadap codebase setelah selesainya Phase 3.1–3.7 menghasilkan temuan berikut:
 
 1. **Struktur `games/` & Proteksi `.htaccess` (Sudah Aktif)**
-   - Enam direktori game sudah tersedia di `games/<slug>/`; `games/snake-reloaded/`, `games/dungeon-escape/`, `games/pixel-jumper/`, dan `games/gem-match/` kini berisi entry `index.php`, sedangkan `space-defender/` dan `brain-battle/` masih berisi `.gitkeep`.
+   - Enam direktori game sudah tersedia di `games/<slug>/`; `games/snake-reloaded/`, `games/dungeon-escape/`, `games/pixel-jumper/`, `games/gem-match/`, dan `games/space-defender/` kini berisi entry `index.php`, sedangkan `brain-battle/` masih berisi `.gitkeep`.
    - Root `.htaccess` meneruskan URL non-file `/games/{slug}` dan `/games/{slug}/play` ke front controller `index.php`, serta memblokir akses langsung ke file fisik di dalam `games/` dengan status `403`.
    - `games/.htaccess` mematikan `Options -Indexes`, mengaktifkan `DirectorySlash Off` (mencegah redirect 301 otomatis pada `/games/{slug}`), dan menolak akses HTTP langsung (`403`) ke seluruh ekstensi file (`.php`, `.js`, `.css`, `.json`, gambar, audio).
    - **Konsekuensi arsitektural:** Browser **tidak boleh** memuat file JS/CSS/gambar/audio langsung dari URL `/games/<slug>/...`. Seluruh aset statis game yang harus diunduh browser wajib ditempatkan di `public/assets/games/<slug>/`, sedangkan kode entry PHP server-side berada di `games/<slug>/index.php`.

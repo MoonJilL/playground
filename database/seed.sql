@@ -39,7 +39,7 @@ VALUES
 ((SELECT id FROM categories WHERE slug = 'action'), 'Space Defender', 'space-defender',
  'Defend your ship and survive waves of incoming threats.',
  'Pilot your starfighter, dodge incoming projectiles, and destroy waves of enemy ships to earn points and survive as long as possible.',
- 'Desktop: Arrow keys or A/D to move, Space to fire, P to pause. Mobile: Touch drag or on-screen move and fire controls.',
+ 'Desktop: WASD or Arrow keys to move, Space to fire, P or Esc to pause. Mobile: On-screen joystick to move and the Fire button to shoot.',
  'public/assets/images/games/space-defender.webp', 'games/space-defender/index.php', 1, 0, 5),
 
 ((SELECT id FROM categories WHERE slug = 'quiz'), 'Brain Battle', 'brain-battle',
