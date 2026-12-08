@@ -12,6 +12,9 @@ $slug = (string) ($game['slug'] ?? '');
 $description = trim((string) ($game['description'] ?? ''));
 $instructions = trim((string) ($game['instructions'] ?? ''));
 $controls = trim((string) ($game['controls'] ?? ''));
+if ($slug === 'space-defender') {
+    $controls = 'Desktop: WASD or Arrow keys to move; auto-fire; P or Esc to pause. Mobile: virtual joystick; auto-fire.';
+}
 $categoryName = trim((string) ($game['category_name'] ?? ''));
 $categorySlug = trim((string) ($game['category_slug'] ?? ''));
 $thumbnail = trim((string) ($game['thumbnail'] ?? ''));

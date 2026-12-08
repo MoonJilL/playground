@@ -21,10 +21,15 @@ const VIEW_WIDTH = 960;
 const VIEW_HEIGHT = 720;
 const MAX_HULL = 3;
 const PLAYER_SPEED = 430;
+const PLAYER_SCALE = 1.25;
+const PLAYER_ENGINE_OFFSET_Y = 23 * PLAYER_SCALE;
+const PLAYER_MUZZLE_OFFSET_Y = 29 * PLAYER_SCALE;
+const PLAYER_BULLET_MUZZLE_OFFSET_Y = 27 * PLAYER_SCALE;
 const PLAYER_MIN_X = 36;
 const PLAYER_MAX_X = VIEW_WIDTH - 36;
 const PLAYER_MIN_Y = 46;
-const PLAYER_MAX_Y = VIEW_HEIGHT - 34;
+// Preserve the original 8px bottom margin after proportionally scaling the ship.
+const PLAYER_MAX_Y = VIEW_HEIGHT - Math.ceil(13 * PLAYER_SCALE + 8);
 const PLAYER_START_INVULN_MS = 1100;
 const PLAYER_INVULN_MS = 1400;
 const SHIELD_HIT_INVULN_MS = 220;
@@ -33,12 +38,13 @@ const RAPID_FIRE_COOLDOWN_MS = 92;
 const PLAYER_BULLET_SPEED = 820;
 const PLAYER_BULLET_MAX = 80;
 const ENEMY_BULLET_MAX = 140;
+const ENEMY_MAX_ACTIVE = 48;
+const ENEMY_SCALE = 1.3;
 const JOYSTICK_DEAD_ZONE = 0.16;
 const JOYSTICK_TRAVEL_RATIO = 0.27;
 const EMPTY_BUFFS = Object.freeze({ rapid: 0, spread: 0, shield: 0 });
 
 const SHIP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.3 16 9v7l3.2 3.1-4.2.7L12 21.8l-2.9-2-4.3-.7L8 16V9l4-6.7Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 7v8M9.6 12h4.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
-const FIRE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.6" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 2v4.2M12 17.8V22M2 12h4.2M17.8 12H22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
 const BOLT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13.2 2.5 5.4 13h5.3l-1 8.5L17.8 10h-5.2l.6-7.5Z" fill="currentColor"/></svg>';
 const SPREAD_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21V7M12 13 6 4M12 13l6-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const SHIELD_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.8 20 6v5.2c0 4.4-3.2 8.1-8 10-4.8-1.9-8-5.6-8-10V6l8-3.2Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M12 7v7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
@@ -124,12 +130,9 @@ function buildSpaceDom(host) {
                             </span>
                         </div>
                     </div>
-                    <button type="button" class="pg-space__fire" data-space-fire aria-label="Fire plasma cannon">
-                        ${FIRE_SVG}<span>Fire</span>
-                    </button>
                 </div>
 
-                <p class="pg-space__hint"><kbd>WASD</kbd> / <kbd>Arrows</kbd> to move · <kbd>Space</kbd> to fire · <kbd>P</kbd> to pause</p>
+                <p class="pg-space__hint"><kbd>WASD</kbd> / <kbd>Arrows</kbd> to move · Auto-fire · <kbd>P</kbd> / <kbd>Esc</kbd> to pause</p>
             </div>
         </div>
     `;
@@ -166,7 +169,6 @@ function buildSpaceDom(host) {
         joystick: host.querySelector('[data-space-joystick]'),
         joystickBase: host.querySelector('[data-space-joystick-base]'),
         joystickKnob: host.querySelector('[data-space-joystick-knob]'),
-        fire: host.querySelector('[data-space-fire]'),
     };
 }
 
@@ -174,11 +176,8 @@ class SpaceHud {
     constructor(dom, options = {}) {
         this.dom = dom;
         this.reducedMotion = Boolean(options.reducedMotion);
-        this.onFireChange = null;
         this.onInteract = null;
         this.joystickPointerId = null;
-        this.firePointerId = null;
-        this.firePressed = false;
         this.controlsEnabled = false;
         this.moveVector = { x: 0, y: 0, magnitude: 0, active: false };
         this.cleanups = [];
@@ -277,7 +276,6 @@ class SpaceHud {
         }
         if (!enabled) {
             this.resetJoystick();
-            this.releaseFire();
         }
     }
 
@@ -338,71 +336,7 @@ class SpaceHud {
             this.listen(this.dom.joystick, 'touchmove', blockTouchScroll, { passive: false });
         }
 
-        if (this.dom.fire) {
-            const fireDown = (event) => {
-                if (!this.controlsEnabled || this.firePointerId !== null) {
-                    return;
-                }
-                event.preventDefault();
-                this.firePointerId = event.pointerId;
-                this.setFirePressed(true);
-                try {
-                    this.dom.fire.setPointerCapture(event.pointerId);
-                } catch (_error) {
-                    // Best-effort.
-                }
-                if (this.onInteract) {
-                    this.onInteract();
-                }
-            };
-            const fireUp = (event) => {
-                if (event && event.pointerId !== undefined && event.pointerId !== this.firePointerId) {
-                    return;
-                }
-                if (this.firePointerId === null && !this.firePressed) {
-                    return;
-                }
-                this.firePointerId = null;
-                this.setFirePressed(false);
-            };
-
-            this.listen(this.dom.fire, 'pointerdown', fireDown);
-            this.listen(this.dom.fire, 'pointerup', fireUp);
-            this.listen(this.dom.fire, 'pointercancel', fireUp);
-            this.listen(this.dom.fire, 'lostpointercapture', fireUp);
-            this.listen(window, 'pointerup', fireUp);
-            this.listen(window, 'pointercancel', fireUp);
-            this.listen(window, 'blur', () => this.releaseFire());
-
-            const blockTouchScroll = (event) => {
-                if (this.controlsEnabled) {
-                    event.preventDefault();
-                }
-            };
-            this.listen(this.dom.fire, 'touchstart', blockTouchScroll, { passive: false });
-            this.listen(this.dom.fire, 'touchmove', blockTouchScroll, { passive: false });
-        }
-
         this.listen(this.dom.root, 'contextmenu', (event) => event.preventDefault());
-    }
-
-    setFirePressed(pressed) {
-        const next = Boolean(pressed);
-        if (this.firePressed === next) {
-            return;
-        }
-        this.firePressed = next;
-        if (this.dom.fire) {
-            this.dom.fire.classList.toggle('is-pressed', next);
-        }
-        if (this.onFireChange) {
-            this.onFireChange(next);
-        }
-    }
-
-    releaseFire() {
-        this.firePointerId = null;
-        this.setFirePressed(false);
     }
 
     updateJoystickFromEvent(event) {
@@ -504,8 +438,6 @@ class SpaceHud {
         this.cleanups.forEach((cleanup) => cleanup());
         this.cleanups = [];
         this.resetJoystick();
-        this.firePointerId = null;
-        this.firePressed = false;
     }
 }
 
@@ -539,11 +471,13 @@ function createSpaceSceneClass(deps) {
             this.waveSpeedScale = 1;
             this.waveFireScale = 1;
             this.waveTankHp = 3;
-            this.keyState = { left: false, right: false, up: false, down: false, fire: false };
-            this.touchFire = false;
+            this.keyState = { left: false, right: false, up: false, down: false };
             this.windowCleanup = null;
             this.playerTilt = 0;
             this.muzzleLife = 0;
+            this.playerFlashUntil = 0;
+            this.nextEnemyInstanceId = 0;
+            this.nextPlayerBulletInstanceId = 0;
             this.starScrollFar = 0;
             this.starScrollNear = 0;
             this.player = null;
@@ -571,10 +505,6 @@ function createSpaceSceneClass(deps) {
             this.createCollisions();
             this.bindKeyboard();
 
-            hud.onFireChange = (pressed) => {
-                audio.unlock();
-                this.touchFire = Boolean(pressed);
-            };
             hud.onInteract = () => audio.unlock();
 
             this.mode = 'ready';
@@ -614,7 +544,7 @@ function createSpaceSceneClass(deps) {
         createGroups() {
             this.playerBullets = this.physics.add.group({ maxSize: PLAYER_BULLET_MAX });
             this.enemyBullets = this.physics.add.group({ maxSize: ENEMY_BULLET_MAX });
-            this.enemies = this.physics.add.group();
+            this.enemies = this.physics.add.group({ maxSize: ENEMY_MAX_ACTIVE });
             this.powerups = this.physics.add.group({ maxSize: 6 });
             this.floaters = this.add.group();
         }
@@ -622,18 +552,22 @@ function createSpaceSceneClass(deps) {
         createPlayer() {
             this.player = this.physics.add.image(VIEW_WIDTH / 2, VIEW_HEIGHT - 92, 'sd-player');
             this.player.setDepth(20);
+            this.player.setScale(PLAYER_SCALE);
             this.player.setCollideWorldBounds(false);
+            // Phaser applies the sprite scale to source-space body dimensions.
             this.player.body.setSize(22, 26, true);
 
-            this.engineGlow = this.add.image(this.player.x, this.player.y + 23, 'sd-engine-glow')
+            this.engineGlow = this.add.image(this.player.x, this.player.y + PLAYER_ENGINE_OFFSET_Y, 'sd-engine-glow')
                 .setDepth(19)
+                .setScale(PLAYER_SCALE)
                 .setBlendMode(Phaser.BlendModes.ADD);
             this.shieldRing = this.add.image(this.player.x, this.player.y, 'sd-shield-ring')
                 .setDepth(21)
                 .setBlendMode(Phaser.BlendModes.ADD)
                 .setVisible(false);
-            this.muzzle = this.add.image(this.player.x, this.player.y - 29, 'sd-muzzle')
+            this.muzzle = this.add.image(this.player.x, this.player.y - PLAYER_MUZZLE_OFFSET_Y, 'sd-muzzle')
                 .setDepth(25)
+                .setScale(PLAYER_SCALE)
                 .setBlendMode(Phaser.BlendModes.ADD)
                 .setVisible(false);
         }
@@ -693,8 +627,7 @@ function createSpaceSceneClass(deps) {
                     return;
                 }
 
-                const gameKey = event.code === 'Space'
-                    || event.code === 'ArrowLeft'
+                const gameKey = event.code === 'ArrowLeft'
                     || event.code === 'ArrowRight'
                     || event.code === 'ArrowUp'
                     || event.code === 'ArrowDown'
@@ -723,13 +656,10 @@ function createSpaceSceneClass(deps) {
                     case 'KeyS':
                         this.keyState.down = true;
                         break;
-                    case 'Space':
-                        this.keyState.fire = true;
-                        audio.unlock();
-                        break;
                     default:
                         break;
                 }
+                audio.unlock();
             };
 
             const onKeyUp = (event) => {
@@ -750,9 +680,6 @@ function createSpaceSceneClass(deps) {
                     case 'KeyS':
                         this.keyState.down = false;
                         break;
-                    case 'Space':
-                        this.keyState.fire = false;
-                        break;
                     default:
                         break;
                 }
@@ -760,9 +687,7 @@ function createSpaceSceneClass(deps) {
 
             const onBlur = () => {
                 this.resetKeys();
-                this.touchFire = false;
                 hud.resetJoystick();
-                hud.releaseFire();
             };
 
             window.addEventListener('keydown', onKeyDown);
@@ -789,8 +714,6 @@ function createSpaceSceneClass(deps) {
             this.keyState.right = false;
             this.keyState.up = false;
             this.keyState.down = false;
-            this.keyState.fire = false;
-            this.touchFire = false;
         }
 
         startRun() {
@@ -811,7 +734,7 @@ function createSpaceSceneClass(deps) {
             this.waveState = 'idle';
             this.waveBonus = 0;
             this.powerUntil = { rapid: 0, spread: 0, shield: 0 };
-            this.nextFireAt = 0;
+            this.nextFireAt = this.time.now;
             this.nextBuffHudAt = 0;
             this.scoreDirty = false;
             this.lastScoreEmitAt = this.time.now;
@@ -819,12 +742,13 @@ function createSpaceSceneClass(deps) {
             this.shieldPulseAt = 0;
             this.playerTilt = 0;
             this.muzzleLife = 0;
+            this.playerFlashUntil = 0;
             this.resetKeys();
 
             this.player.setActive(true);
             this.player.setVisible(true);
             this.player.setAlpha(1);
-            this.player.setScale(1);
+            this.player.setScale(PLAYER_SCALE);
             this.player.setRotation(0);
             this.player.clearTint();
             this.player.body.enable = true;
@@ -836,6 +760,7 @@ function createSpaceSceneClass(deps) {
             hud.setPlaying(true);
             bridge.emit('scoreUpdated', { score: 0 });
 
+            audio.unlock();
             audio.playStart();
             this.startWave(1);
         }
@@ -860,6 +785,10 @@ function createSpaceSceneClass(deps) {
             }
             this.mode = this.modeBeforePause === 'dying' ? 'dying' : 'playing';
             this.resetKeys();
+            if (this.mode === 'playing' && this.nextFireAt < this.time.now) {
+                // Consume time elapsed during pause without replaying a backlog.
+                this.nextFireAt = this.time.now;
+            }
             hud.setPlaying(this.mode === 'playing');
             audio.playPause();
         }
@@ -870,9 +799,9 @@ function createSpaceSceneClass(deps) {
             }
             this.player.setPosition(VIEW_WIDTH / 2, VIEW_HEIGHT - 92);
             this.player.setVelocity(0, 0);
-            this.engineGlow.setPosition(this.player.x, this.player.y + 23);
+            this.engineGlow.setPosition(this.player.x, this.player.y + PLAYER_ENGINE_OFFSET_Y);
             this.shieldRing.setPosition(this.player.x, this.player.y);
-            this.muzzle.setPosition(this.player.x, this.player.y - 29);
+            this.muzzle.setPosition(this.player.x, this.player.y - PLAYER_MUZZLE_OFFSET_Y);
         }
 
         startWave(wave) {
@@ -943,7 +872,7 @@ function createSpaceSceneClass(deps) {
 
         spawnEnemy(type, xOverride, yOverride) {
             const definition = ENEMY_TYPES[type];
-            if (!definition || this.enemies.countActive(true) >= 48) {
+            if (!definition || this.enemies.countActive(true) >= ENEMY_MAX_ACTIVE) {
                 return null;
             }
 
@@ -953,30 +882,65 @@ function createSpaceSceneClass(deps) {
                 VIEW_WIDTH - 52
             );
             const y = Number.isFinite(yOverride) ? yOverride : -46;
-            const enemy = this.enemies.create(x, y, definition.texture);
+            const enemy = this.enemies.get(x, y, definition.texture);
             if (!enemy) {
                 return null;
             }
 
+            // Phaser may recycle an inactive pooled sprite. Reset every
+            // per-instance value so no health, timing, tint, scale, or hit
+            // state can leak into the next lifecycle.
+            enemy.setTexture(definition.texture);
+            enemy.setPosition(x, y);
             enemy.setDepth(10);
             enemy.setActive(true);
             enemy.setVisible(true);
+            enemy.setAlpha(1);
+            enemy.setScale(ENEMY_SCALE);
             enemy.setRotation(0);
+            enemy.clearTint();
+            enemy.setVelocity(0, 0);
             enemy.body.enable = true;
+            enemy.body.reset(x, y);
             enemy.body.setSize(definition.body[0], definition.body[1], true);
+            enemy.setData('instanceId', ++this.nextEnemyInstanceId);
+            enemy.setData('instanceState', 'active');
+            enemy.setData('destroyed', false);
             enemy.setData('type', type);
             enemy.setData('hp', type === 'tank' ? this.waveTankHp : definition.hp);
+            enemy.setData('maxHp', type === 'tank' ? this.waveTankHp : definition.hp);
             enemy.setData('baseX', x);
             enemy.setData('spawnAt', this.time.now);
             enemy.setData('phase', Math.random() * Math.PI * 2);
             enemy.setData('speed', Phaser.Math.Between(definition.speed[0], definition.speed[1]));
             enemy.setData('sway', Phaser.Math.Between(definition.sway[0], definition.sway[1]));
             enemy.setData('swaySpeed', Phaser.Math.FloatBetween(definition.swaySpeed[0], definition.swaySpeed[1]));
-            enemy.setData(
-                'nextFireAt',
-                this.time.now + 1100 + Math.random() * 1800
-            );
+            enemy.setData('hitFlashUntil', 0);
+            enemy.setData('nextFireAt', this.time.now + 1100 + Math.random() * 1800);
             return enemy;
+        }
+
+        recycleEnemy(enemy) {
+            if (!enemy || !enemy.active) {
+                return;
+            }
+            // Keep the sprite in an inactive pool, but invalidate every piece
+            // of per-instance combat/lifecycle state before it can be reused.
+            enemy.setActive(false);
+            enemy.setVisible(false);
+            enemy.setAlpha(1);
+            enemy.setRotation(0);
+            enemy.setVelocity(0, 0);
+            enemy.clearTint();
+            enemy.setData('hp', 0);
+            enemy.setData('instanceState', 'recycled');
+            enemy.setData('destroyed', true);
+            enemy.setData('hitFlashUntil', 0);
+            enemy.setData('nextFireAt', 0);
+            if (enemy.body) {
+                enemy.body.stop();
+                enemy.body.enable = false;
+            }
         }
 
         updateEnemies(time, dt) {
@@ -989,8 +953,14 @@ function createSpaceSceneClass(deps) {
                 const type = enemy.getData('type');
                 const definition = ENEMY_TYPES[type];
                 if (!definition) {
-                    this.enemies.remove(enemy, true, true);
+                    this.recycleEnemy(enemy);
                     continue;
+                }
+
+                const hitFlashUntil = Number(enemy.getData('hitFlashUntil')) || 0;
+                if (hitFlashUntil > 0 && time >= hitFlashUntil) {
+                    enemy.clearTint();
+                    enemy.setData('hitFlashUntil', 0);
                 }
 
                 const spawnAt = Number(enemy.getData('spawnAt')) || time;
@@ -999,10 +969,11 @@ function createSpaceSceneClass(deps) {
                 const swaySpeed = Number(enemy.getData('swaySpeed')) || 1;
                 const baseX = Number(enemy.getData('baseX')) || enemy.x;
                 const age = (time - spawnAt) / 1000;
+                const halfWidth = Math.max(30, enemy.displayWidth / 2);
                 const nextX = clamp(
                     baseX + Math.sin(age * swaySpeed + phase) * sway,
-                    30,
-                    VIEW_WIDTH - 30
+                    halfWidth,
+                    VIEW_WIDTH - halfWidth
                 );
                 enemy.x = nextX;
                 enemy.y += Number(enemy.getData('speed') || definition.speed[0]) * this.waveSpeedScale * dt;
@@ -1014,7 +985,7 @@ function createSpaceSceneClass(deps) {
                 }
 
                 if (enemy.y > VIEW_HEIGHT + 54) {
-                    this.enemies.remove(enemy, true, true);
+                    this.recycleEnemy(enemy);
                     this.refreshWaveStatus();
                     continue;
                 }
@@ -1037,7 +1008,7 @@ function createSpaceSceneClass(deps) {
                 const angle = baseAngle + offset;
                 this.spawnEnemyBullet(
                     enemy.x,
-                    enemy.y + 12,
+                    enemy.y + 12 * ENEMY_SCALE,
                     Math.cos(angle) * speed,
                     Math.sin(angle) * speed,
                     definition.spread ? 0xffc46b : 0xffffff
@@ -1052,6 +1023,9 @@ function createSpaceSceneClass(deps) {
             }
             bullet.setActive(true).setVisible(true).setDepth(15);
             bullet.setTint(tint);
+            bullet.setAlpha(1);
+            bullet.setScale(1);
+            bullet.setRotation(0);
             bullet.body.enable = true;
             bullet.body.reset(x, y);
             bullet.body.setSize(8, 8, true);
@@ -1096,7 +1070,16 @@ function createSpaceSceneClass(deps) {
         }
 
         handleBulletHitsEnemy(bullet, enemy) {
-            if (this.mode !== 'playing' || !bullet.active || !enemy.active) {
+            if (!bullet || !bullet.active) {
+                return;
+            }
+            if (!enemy || !enemy.active) {
+                // Another projectile may already have resolved this pair in
+                // the same physics frame; never double-count it.
+                this.deactivateBullet(bullet);
+                return;
+            }
+            if (this.mode !== 'playing') {
                 return;
             }
             this.deactivateBullet(bullet);
@@ -1116,11 +1099,7 @@ function createSpaceSceneClass(deps) {
 
             if (nextHp > 0) {
                 enemy.setTintFill(0xffffff);
-                this.time.delayedCall(52, () => {
-                    if (enemy.active) {
-                        enemy.clearTint();
-                    }
-                });
+                enemy.setData('hitFlashUntil', this.time.now + 52);
                 return;
             }
 
@@ -1135,7 +1114,7 @@ function createSpaceSceneClass(deps) {
             const definition = ENEMY_TYPES[type] || ENEMY_TYPES.grunt;
             const x = enemy.x;
             const y = enemy.y;
-            this.enemies.remove(enemy, true, true);
+            this.recycleEnemy(enemy);
             this.explode(x, y, definition.spark, type === 'tank' ? 20 : 11);
 
             if (award) {
@@ -1162,7 +1141,7 @@ function createSpaceSceneClass(deps) {
             }
             const x = enemy.x;
             const y = enemy.y;
-            this.enemies.remove(enemy, true, true);
+            this.recycleEnemy(enemy);
             this.explode(x, y, 'red', 7);
             this.damagePlayer(1);
             this.refreshWaveStatus();
@@ -1205,6 +1184,10 @@ function createSpaceSceneClass(deps) {
                 return null;
             }
             powerup.setActive(true).setVisible(true).setDepth(12);
+            powerup.setScale(1);
+            powerup.setAlpha(1);
+            powerup.clearTint();
+            powerup.setRotation(0);
             powerup.body.enable = true;
             powerup.body.reset(spawnX, spawnY);
             powerup.body.setSize(26, 26, true);
@@ -1314,9 +1297,9 @@ function createSpaceSceneClass(deps) {
                 }
             }
 
-            if (this.keyState.fire || this.touchFire) {
-                this.tryFire(time);
-            }
+            // Auto-fire remains active throughout playing; pause/game-over stop
+            // `updatePlayer` and therefore stop all newly spawned projectiles.
+            this.tryFire(time);
             this.updateEffects(time, dt);
             this.updateBuffHud(time);
         }
@@ -1335,14 +1318,18 @@ function createSpaceSceneClass(deps) {
         }
 
         spawnPlayerBullet(angle) {
-            const startX = this.player.x + Math.sin(angle) * 9;
-            const startY = this.player.y - 27;
+            const startX = this.player.x + Math.sin(angle) * 9 * PLAYER_SCALE;
+            const startY = this.player.y - PLAYER_BULLET_MUZZLE_OFFSET_Y;
             const bullet = this.playerBullets.get(startX, startY, 'sd-bullet-player');
             if (!bullet) {
                 return;
             }
             bullet.setActive(true).setVisible(true).setDepth(15);
             bullet.setRotation(angle);
+            bullet.setAlpha(1);
+            bullet.setScale(1);
+            bullet.clearTint();
+            bullet.setData('instanceId', ++this.nextPlayerBulletInstanceId);
             bullet.body.enable = true;
             bullet.body.reset(startX, startY);
             bullet.body.setSize(4, 12, true);
@@ -1353,10 +1340,10 @@ function createSpaceSceneClass(deps) {
         }
 
         flashMuzzle() {
-            this.muzzle.setPosition(this.player.x, this.player.y - 29);
+            this.muzzle.setPosition(this.player.x, this.player.y - PLAYER_MUZZLE_OFFSET_Y);
             this.muzzle.setVisible(true);
             this.muzzle.setAlpha(0.9);
-            this.muzzle.setScale(reducedMotion ? 0.9 : 0.72 + Math.random() * 0.35);
+            this.muzzle.setScale(PLAYER_SCALE * (reducedMotion ? 0.9 : 0.72 + Math.random() * 0.35));
             this.muzzleLife = 0.09;
         }
 
@@ -1364,15 +1351,23 @@ function createSpaceSceneClass(deps) {
             const playing = this.mode === 'playing';
             const playerVisible = Boolean(this.player && this.player.visible);
 
+            if (this.playerFlashUntil > 0 && time >= this.playerFlashUntil) {
+                if (this.player && this.player.active) {
+                    this.player.clearTint();
+                }
+                this.playerFlashUntil = 0;
+            }
+
             if (this.engineGlow) {
                 const engineVisible = playerVisible && (playing || this.mode === 'ready');
                 this.engineGlow.setVisible(engineVisible);
                 if (engineVisible) {
-                    this.engineGlow.setPosition(this.player.x, this.player.y + 24);
+                    this.engineGlow.setPosition(this.player.x, this.player.y + PLAYER_ENGINE_OFFSET_Y);
                     this.engineGlow.setAlpha(
                         reducedMotion ? 0.7 : 0.58 + Math.sin(time * 0.018) * 0.12
                     );
-                    this.engineGlow.setScale(1, reducedMotion ? 1 : 0.88 + Math.sin(time * 0.03) * 0.14);
+                    const verticalPulse = reducedMotion ? 1 : 0.88 + Math.sin(time * 0.03) * 0.14;
+                    this.engineGlow.setScale(PLAYER_SCALE, PLAYER_SCALE * verticalPulse);
                 }
             }
 
@@ -1404,15 +1399,9 @@ function createSpaceSceneClass(deps) {
                 }
             }
 
-            if (playing && playerVisible) {
-                if (time < this.invulnUntil) {
-                    this.player.setAlpha(
-                        reducedMotion ? 0.72 : (Math.floor(time / 80) % 2 === 0 ? 1 : 0.4)
-                    );
-                } else {
-                    this.player.setAlpha(1);
-                }
-            } else if (this.mode !== 'dying') {
+            // Keep the ship itself solid. Invulnerability remains active for
+            // damage protection, but no distracting alpha blinking occurs.
+            if (this.player && this.mode !== 'dying') {
                 this.player.setAlpha(1);
             }
         }
@@ -1440,11 +1429,7 @@ function createSpaceSceneClass(deps) {
             audio.playPlayerHit();
             this.explode(this.player.x, this.player.y, 'red', 15);
             this.player.setTintFill(0xffffff);
-            this.time.delayedCall(80, () => {
-                if (this.player && this.player.active) {
-                    this.player.clearTint();
-                }
-            });
+            this.playerFlashUntil = now + 80;
 
             if (!reducedMotion) {
                 this.cameras.main.shake(120, 0.005);
