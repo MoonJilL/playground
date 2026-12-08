@@ -897,6 +897,9 @@ function createSpaceSceneClass(deps) {
             enemy.setVisible(true);
             enemy.setAlpha(1);
             enemy.setScale(ENEMY_SCALE);
+            // Remember the scale this instance was created with, so hit-flash
+            // restoration can return to it without assuming a global value.
+            enemy.setData('baseScale', ENEMY_SCALE);
             enemy.setRotation(0);
             enemy.clearTint();
             enemy.setVelocity(0, 0);
@@ -926,6 +929,9 @@ function createSpaceSceneClass(deps) {
             }
             // Keep the sprite in an inactive pool, but invalidate every piece
             // of per-instance combat/lifecycle state before it can be reused.
+            // This prevents any state from the previous lifecycle leaking into
+            // the next enemy instance, which could cause double-damage or
+            // double-effect issues (e.g., tint/flash persisting across enemy types).
             enemy.setActive(false);
             enemy.setVisible(false);
             enemy.setAlpha(1);
@@ -933,13 +939,22 @@ function createSpaceSceneClass(deps) {
             enemy.setVelocity(0, 0);
             enemy.clearTint();
             enemy.setData('hp', 0);
+            enemy.setData('maxHp', 0);
             enemy.setData('instanceState', 'recycled');
             enemy.setData('destroyed', true);
             enemy.setData('hitFlashUntil', 0);
             enemy.setData('nextFireAt', 0);
+            enemy.setData('phase', 0);
+            enemy.setData('sway', 0);
+            enemy.setData('swaySpeed', 0);
+            enemy.setData('baseX', 0);
+            enemy.setData('spawnAt', 0);
+            enemy.setData('baseScale', 0);
             if (enemy.body) {
                 enemy.body.stop();
                 enemy.body.enable = false;
+                enemy.body.setVelocity(0, 0);
+                enemy.body.reset(enemy.x, enemy.y);
             }
         }
 
@@ -961,6 +976,10 @@ function createSpaceSceneClass(deps) {
                 if (hitFlashUntil > 0 && time >= hitFlashUntil) {
                     enemy.clearTint();
                     enemy.setData('hitFlashUntil', 0);
+                    // Restore the instance's own original scale rather than a
+                    // global constant, so per-type/per-instance sizing stays intact.
+                    enemy.setScale(Number(enemy.getData('baseScale')) || ENEMY_SCALE);
+                    enemy.setAlpha(1);
                 }
 
                 const spawnAt = Number(enemy.getData('spawnAt')) || time;
@@ -1092,7 +1111,8 @@ function createSpaceSceneClass(deps) {
             }
             const type = enemy.getData('type');
             const definition = ENEMY_TYPES[type] || ENEMY_TYPES.grunt;
-            const nextHp = Math.max(0, (Number(enemy.getData('hp')) || 1) - 1);
+            const currentHp = Number(enemy.getData('hp')) || 1;
+            const nextHp = Math.max(0, currentHp - 1);
             enemy.setData('hp', nextHp);
             audio.playHit();
             this.explode(enemy.x, enemy.y, definition.spark, 3);
