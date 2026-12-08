@@ -26,6 +26,14 @@ const PLAYER_SPEED = 152;
 const ATTACK_COOLDOWN_MS = 320;
 const ATTACK_RANGE = 78;
 const ATTACK_DOT = 0.4;
+const ATTACK_WINDUP_MS = 95;
+const ATTACK_STRIKE_MS = 75;
+const ATTACK_RECOVERY_MS = 105;
+const ATTACK_REDUCED_WINDUP_MS = 45;
+const ATTACK_REDUCED_STRIKE_MS = 45;
+const ATTACK_REDUCED_RECOVERY_MS = 55;
+const JOYSTICK_DEAD_ZONE = 0.16;
+const JOYSTICK_TRAVEL_RATIO = 0.26;
 const INVULN_MS = 1050;
 const CAMERA_ZOOM = 2;
 const TRAP_CYCLE_MS = 2600;
@@ -83,13 +91,6 @@ const COIN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 const KEY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="m10.7 10.7 8.6 8.6M16.5 16.5l2.2-2.2M13.8 13.8l2.2-2.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const ATTACK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20 15.5 8.5M14 4l6 6-3 2.5L12.5 8 14 4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M5 15l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 
-const ARROW_SVG = {
-    up: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>',
-    down: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>',
-    left: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>',
-    right: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>',
-};
-
 function shuffle(list) {
     const copy = list.slice();
     for (let i = copy.length - 1; i > 0; i -= 1) {
@@ -131,11 +132,21 @@ function buildDungeonDom(host) {
                 </div>
 
                 <div class="pg-dungeon__controls" data-dungeon-controls>
-                    <div class="pg-dungeon__dpad" data-dungeon-dpad role="group" aria-label="Movement controls">
-                        <button type="button" class="pg-dungeon__pad-btn pg-dungeon__pad-btn--up" data-dir="up" aria-label="Move up">${ARROW_SVG.up}</button>
-                        <button type="button" class="pg-dungeon__pad-btn pg-dungeon__pad-btn--left" data-dir="left" aria-label="Move left">${ARROW_SVG.left}</button>
-                        <button type="button" class="pg-dungeon__pad-btn pg-dungeon__pad-btn--down" data-dir="down" aria-label="Move down">${ARROW_SVG.down}</button>
-                        <button type="button" class="pg-dungeon__pad-btn pg-dungeon__pad-btn--right" data-dir="right" aria-label="Move right">${ARROW_SVG.right}</button>
+                    <div
+                        class="pg-dungeon__joystick"
+                        data-dungeon-joystick
+                        role="group"
+                        aria-label="Virtual joystick. Drag to move, release to stop."
+                        aria-disabled="true"
+                    >
+                        <div class="pg-dungeon__joystick-base" data-dungeon-joystick-base aria-hidden="true">
+                            <span class="pg-dungeon__joystick-ticks"></span>
+                            <span class="pg-dungeon__joystick-axis pg-dungeon__joystick-axis--x"></span>
+                            <span class="pg-dungeon__joystick-axis pg-dungeon__joystick-axis--y"></span>
+                            <span class="pg-dungeon__joystick-knob" data-dungeon-joystick-knob>
+                                <span class="pg-dungeon__joystick-knob-core"></span>
+                            </span>
+                        </div>
                     </div>
                     <button type="button" class="pg-dungeon__attack" data-dungeon-attack aria-label="Attack with sword">
                         ${ATTACK_SVG}<span>Attack</span>
@@ -165,8 +176,10 @@ function buildDungeonDom(host) {
         bannerTitle: host.querySelector('[data-dungeon-banner-title]'),
         toast: host.querySelector('[data-dungeon-toast]'),
         controls: host.querySelector('[data-dungeon-controls]'),
+        joystick: host.querySelector('[data-dungeon-joystick]'),
+        joystickBase: host.querySelector('[data-dungeon-joystick-base]'),
+        joystickKnob: host.querySelector('[data-dungeon-joystick-knob]'),
         attack: host.querySelector('[data-dungeon-attack]'),
-        dirButtons: Array.from(host.querySelectorAll('[data-dir]')),
     };
 }
 
@@ -176,8 +189,9 @@ class DungeonHud {
         this.reducedMotion = Boolean(options.reducedMotion);
         this.onAttack = null;
         this.onInteract = null;
-        this.touchPointers = new Map();
-        this.touchVector = { x: 0, y: 0 };
+        this.joystickPointerId = null;
+        this.joystickEnabled = false;
+        this.joystickVector = { x: 0, y: 0, magnitude: 0, active: false };
         this.cleanups = [];
         this.bannerTimer = 0;
         this.toastTimer = 0;
@@ -233,51 +247,79 @@ class DungeonHud {
     }
 
     setPlaying(playing) {
-        this.dom.root.classList.toggle('is-playing', Boolean(playing));
+        const enabled = Boolean(playing);
+        this.dom.root.classList.toggle('is-playing', enabled);
+        this.joystickEnabled = enabled;
         this.dom.controls.querySelectorAll('button').forEach((button) => {
-            button.disabled = !playing;
+            button.disabled = !enabled;
         });
-        if (!playing) {
-            this.touchPointers.clear();
-            this.syncTouchDirection();
-            this.dom.dirButtons.forEach((button) => button.classList.remove('is-pressed'));
+        if (this.dom.joystick) {
+            this.dom.joystick.classList.toggle('is-disabled', !enabled);
+            this.dom.joystick.setAttribute('aria-disabled', enabled ? 'false' : 'true');
+        }
+        if (!enabled) {
+            this.resetJoystick();
         }
     }
 
     bindControls() {
-        const releasePointer = (event) => {
-            if (this.touchPointers.delete(event.pointerId)) {
-                this.syncTouchDirection();
-            }
-        };
+        if (this.dom.joystick && this.dom.joystickBase) {
+            const releaseJoystick = (event) => {
+                if (event && event.pointerId !== undefined && event.pointerId !== this.joystickPointerId) {
+                    return;
+                }
+                if (this.joystickPointerId === null && !this.joystickVector.active) {
+                    return;
+                }
+                this.resetJoystick();
+            };
 
-        this.dom.dirButtons.forEach((button) => {
-            const dir = button.dataset.dir;
-            this.listen(button, 'pointerdown', (event) => {
-                if (button.disabled) {
+            this.listen(this.dom.joystick, 'pointerdown', (event) => {
+                if (!this.joystickEnabled || this.joystickPointerId !== null) {
                     return;
                 }
                 event.preventDefault();
-                this.touchPointers.set(event.pointerId, dir);
-                button.classList.add('is-pressed');
-                this.syncTouchDirection();
+                this.joystickPointerId = event.pointerId;
+                this.dom.joystick.classList.add('is-active');
+                try {
+                    this.dom.joystickBase.setPointerCapture(event.pointerId);
+                } catch (_error) {
+                    // Pointer capture is best-effort on older engines.
+                }
+                this.updateJoystickFromEvent(event);
                 if (this.onInteract) {
                     this.onInteract();
                 }
             });
-            this.listen(button, 'pointerup', releasePointer);
-            this.listen(button, 'pointercancel', releasePointer);
-            this.listen(button, 'pointerleave', releasePointer);
-            this.listen(button, 'lostpointercapture', releasePointer);
-        });
+            this.listen(this.dom.joystick, 'pointerup', releaseJoystick);
+            this.listen(this.dom.joystick, 'pointercancel', releaseJoystick);
+            this.listen(this.dom.joystick, 'lostpointercapture', releaseJoystick);
+            this.listen(window, 'pointermove', (event) => {
+                if (event.pointerId !== this.joystickPointerId) {
+                    return;
+                }
+                event.preventDefault();
+                this.updateJoystickFromEvent(event);
+            });
+            this.listen(window, 'pointerup', releaseJoystick);
+            this.listen(window, 'pointercancel', releaseJoystick);
+            this.listen(window, 'blur', () => this.resetJoystick());
+            this.listen(document, 'visibilitychange', () => {
+                if (document.visibilityState === 'hidden') {
+                    this.resetJoystick();
+                }
+            });
 
-        this.listen(window, 'pointerup', releasePointer);
-        this.listen(window, 'pointercancel', releasePointer);
-        this.listen(window, 'blur', () => {
-            this.touchPointers.clear();
-            this.syncTouchDirection();
-            this.dom.dirButtons.forEach((button) => button.classList.remove('is-pressed'));
-        });
+            // Keep the page stationary on engines that still emit touch events
+            // even when Pointer Events are also available.
+            const blockTouchScroll = (event) => {
+                if (this.joystickEnabled) {
+                    event.preventDefault();
+                }
+            };
+            this.listen(this.dom.joystick, 'touchstart', blockTouchScroll, { passive: false });
+            this.listen(this.dom.joystick, 'touchmove', blockTouchScroll, { passive: false });
+        }
 
         if (this.dom.attack) {
             const setPressed = (pressed) => this.dom.attack.classList.toggle('is-pressed', pressed);
@@ -302,24 +344,49 @@ class DungeonHud {
         this.listen(this.dom.root, 'contextmenu', (event) => event.preventDefault());
     }
 
-    syncTouchDirection() {
-        const dirs = new Set(this.touchPointers.values());
-        let x = (dirs.has('right') ? 1 : 0) - (dirs.has('left') ? 1 : 0);
-        let y = (dirs.has('down') ? 1 : 0) - (dirs.has('up') ? 1 : 0);
-        const length = Math.hypot(x, y);
-        if (length > 1) {
-            x /= length;
-            y /= length;
+    updateJoystickFromEvent(event) {
+        if (!this.dom.joystickBase) {
+            return;
         }
-        this.touchVector = { x, y };
+        const rect = this.dom.joystickBase.getBoundingClientRect();
+        const radius = Math.max(16, Math.min(rect.width, rect.height) * JOYSTICK_TRAVEL_RATIO);
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + rect.height / 2;
+        const dx = event.clientX - centerX;
+        const dy = event.clientY - centerY;
+        const distance = Math.hypot(dx, dy);
+        const clamped = Math.min(distance, radius);
+        const nx = distance > 0 ? dx / distance : 0;
+        const ny = distance > 0 ? dy / distance : 0;
+        const rawMagnitude = distance > 0 ? clamped / radius : 0;
+        const magnitude = rawMagnitude <= JOYSTICK_DEAD_ZONE
+            ? 0
+            : Math.min(1, (rawMagnitude - JOYSTICK_DEAD_ZONE) / (1 - JOYSTICK_DEAD_ZONE));
 
-        this.dom.dirButtons.forEach((button) => {
-            button.classList.toggle('is-pressed', dirs.has(button.dataset.dir));
-        });
+        if (this.dom.joystickKnob) {
+            this.dom.joystickKnob.style.transform = `translate3d(${nx * clamped}px, ${ny * clamped}px, 0)`;
+        }
+        this.joystickVector = {
+            x: nx * magnitude,
+            y: ny * magnitude,
+            magnitude,
+            active: magnitude > 0,
+        };
     }
 
-    getTouchVector() {
-        return this.touchVector;
+    resetJoystick() {
+        this.joystickPointerId = null;
+        this.joystickVector = { x: 0, y: 0, magnitude: 0, active: false };
+        if (this.dom.joystick) {
+            this.dom.joystick.classList.remove('is-active');
+        }
+        if (this.dom.joystickKnob) {
+            this.dom.joystickKnob.style.transform = 'translate3d(0px, 0px, 0)';
+        }
+    }
+
+    getMoveVector() {
+        return this.joystickVector;
     }
 
     showBanner(kicker, title, durationMs = 1900) {
@@ -423,7 +490,7 @@ class DungeonHud {
         window.clearTimeout(this.hurtTimer);
         this.cleanups.forEach((cleanup) => cleanup());
         this.cleanups = [];
-        this.touchPointers.clear();
+        this.resetJoystick();
     }
 }
 
@@ -442,6 +509,9 @@ function createDungeonSceneClass(deps) {
             this.activePlayMs = 0;
             this.levelStartAt = 0;
             this.attackReadyAt = 0;
+            this.attackState = null;
+            this.attackWeapon = null;
+            this.attackSlash = null;
             this.invulnUntil = 0;
             this.stunUntil = 0;
             this.portalHintAt = 0;
@@ -610,12 +680,14 @@ function createDungeonSceneClass(deps) {
 
         startRun() {
             this.resumeIfPaused();
+            this.cancelAttack();
             this.score = 0;
             this.coins = 0;
             this.health = MAX_HEALTH;
             this.depth = 1;
             this.activePlayMs = 0;
             this.attackReadyAt = 0;
+            this.attackState = null;
             this.invulnUntil = 0;
             this.stunUntil = 0;
             this.portalHintAt = 0;
@@ -644,6 +716,9 @@ function createDungeonSceneClass(deps) {
         pauseGame() {
             if (!this.scene.isPaused()) {
                 this.resetKeys();
+                this.cancelAttack();
+                hud.resetJoystick();
+                hud.setPlaying(false);
                 audio.playPause();
                 this.scene.pause();
             }
@@ -655,6 +730,8 @@ function createDungeonSceneClass(deps) {
                 audio.playPause();
             }
             this.resetKeys();
+            hud.resetJoystick();
+            hud.setPlaying(this.mode === 'playing');
         }
 
         announceLevel(firstLevel) {
@@ -743,6 +820,7 @@ function createDungeonSceneClass(deps) {
         }
 
         clearLevel() {
+            this.cancelAttack();
             this.tweens.killAll();
             this.time.removeAllEvents();
             this.cameras.main.stopFollow();
@@ -1249,6 +1327,7 @@ function createDungeonSceneClass(deps) {
             if (this.mode === 'playing') {
                 this.activePlayMs += dt;
                 this.updatePlayer(time);
+                this.updateAttack(time);
                 this.updateEnemies(time);
                 this.updatePickups(time);
                 this.updateInvuln(time);
@@ -1267,15 +1346,13 @@ function createDungeonSceneClass(deps) {
             }
 
             const keyboard = this.keyState;
-            const touch = hud.getTouchVector();
-            let x = touch.x;
-            let y = touch.y;
+            const joystick = hud.getMoveVector();
+            let x = joystick.x;
+            let y = joystick.y;
 
             x += (keyboard.right ? 1 : 0) - (keyboard.left ? 1 : 0);
             y += (keyboard.down ? 1 : 0) - (keyboard.up ? 1 : 0);
 
-            x = Phaser.Math.Clamp(x, -1, 1);
-            y = Phaser.Math.Clamp(y, -1, 1);
             const length = Math.hypot(x, y);
             const moving = length > 0.01 && time >= this.stunUntil;
             const body = this.player.body;
@@ -1283,9 +1360,10 @@ function createDungeonSceneClass(deps) {
             if (moving) {
                 const nx = x / length;
                 const ny = y / length;
-                body.setVelocity(nx * PLAYER_SPEED, ny * PLAYER_SPEED);
+                const intensity = Math.min(1, length);
+                body.setVelocity(nx * PLAYER_SPEED * intensity, ny * PLAYER_SPEED * intensity);
                 this.playerFacing.set(nx, ny);
-                if (Math.abs(nx) > 0.05) {
+                if (!this.attackState && Math.abs(nx) > 0.05) {
                     this.player.setFlipX(nx < 0);
                 }
                 if (!this.player.anims.isPlaying) {
@@ -1303,61 +1381,192 @@ function createDungeonSceneClass(deps) {
         }
 
         handlePointerDown(pointer) {
-            if (this.mode !== 'playing' || !this.player) {
+            if (this.mode !== 'playing' || !this.player || this.scene.isPaused()) {
                 return;
             }
             audio.unlock();
             const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
             const dx = world.x - this.player.x;
             const dy = world.y - this.player.y;
+            let dir = null;
             if (Math.hypot(dx, dy) > 4) {
-                this.playerFacing.set(dx, dy).normalize();
-                if (Math.abs(this.playerFacing.x) > 0.05) {
-                    this.player.setFlipX(this.playerFacing.x < 0);
-                }
+                dir = new Phaser.Math.Vector2(dx, dy).normalize();
             }
-            this.attack();
+            this.attack(dir);
         }
 
-        attack() {
-            if (this.mode !== 'playing' || !this.player || !this.player.active) {
+        attack(direction = null) {
+            if (this.mode !== 'playing' || !this.player || !this.player.active || this.scene.isPaused()) {
+                return;
+            }
+            if (this.attackState) {
                 return;
             }
             const now = this.time.now;
             if (now < this.attackReadyAt) {
                 return;
             }
+
+            let dir = direction && Number.isFinite(Number(direction.x)) && Number.isFinite(Number(direction.y))
+                ? new Phaser.Math.Vector2(Number(direction.x), Number(direction.y))
+                : null;
+            if (!dir || dir.lengthSq() < 0.01) {
+                const move = hud.getMoveVector();
+                dir = move.active && move.magnitude > 0.2
+                    ? new Phaser.Math.Vector2(move.x, move.y)
+                    : this.playerFacing.clone();
+            }
+            if (!dir || dir.lengthSq() < 0.01) {
+                dir = new Phaser.Math.Vector2(0, 1);
+            }
+            dir.normalize();
+
+            this.playerFacing.copy(dir);
+            if (Math.abs(dir.x) > 0.05) {
+                this.player.setFlipX(dir.x < 0);
+            }
+
+            const windup = reducedMotion ? ATTACK_REDUCED_WINDUP_MS : ATTACK_WINDUP_MS;
+            const strike = reducedMotion ? ATTACK_REDUCED_STRIKE_MS : ATTACK_STRIKE_MS;
+            const recovery = reducedMotion ? ATTACK_REDUCED_RECOVERY_MS : ATTACK_RECOVERY_MS;
+            const angle = Math.atan2(dir.y, dir.x);
+
+            this.attackState = {
+                startAt: now,
+                impactAt: now + windup,
+                strikeEndAt: now + windup + strike,
+                endAt: now + windup + strike + recovery,
+                dir: dir.clone(),
+                angle,
+                hitApplied: false,
+                reduced: reducedMotion,
+            };
             this.attackReadyAt = now + ATTACK_COOLDOWN_MS;
+
+            this.attackWeapon = this.add.image(this.player.x, this.player.y - 2, 'dungeon-sword')
+                .setOrigin(0.16, 0.5)
+                .setDepth(this.player.y + 2)
+                .setAlpha(reducedMotion ? 0.9 : 1);
+            this.attackSlash = this.add.image(this.player.x, this.player.y - 3, 'dungeon-slash')
+                .setRotation(angle)
+                .setBlendMode(Phaser.BlendModes.ADD)
+                .setAlpha(0)
+                .setScale(1.1)
+                .setVisible(false)
+                .setDepth(this.player.y + 3);
+            this.levelGroup.add(this.attackWeapon);
+            this.levelGroup.add(this.attackSlash);
 
             audio.unlock();
             audio.playSlash();
+            this.updateAttack(now);
+        }
 
-            if (this.playerFacing.lengthSq() < 0.01) {
-                this.playerFacing.set(0, 1);
+        updateAttack(time) {
+            const state = this.attackState;
+            if (!state) {
+                return;
             }
-            const dir = this.playerFacing.clone().normalize();
-            const slash = this.add.image(
-                this.player.x + dir.x * 22,
-                this.player.y + dir.y * 22 - 2,
-                'dungeon-slash'
-            )
-                .setRotation(Math.atan2(dir.y, dir.x))
-                .setBlendMode(Phaser.BlendModes.ADD)
-                .setAlpha(0.95)
-                .setScale(0.9)
-                .setDepth(this.player.y + 60);
-            this.levelGroup.add(slash);
-            this.tweens.add({
-                targets: slash,
-                alpha: 0,
-                scale: 1.25,
-                duration: reducedMotion ? 100 : 190,
-                ease: 'Quad.out',
-                onComplete: () => slash.destroy(),
-            });
+            if (this.mode !== 'playing' || !this.player || !this.player.active) {
+                this.cancelAttack();
+                return;
+            }
+            // Apply the hit on the first frame at or after the impact moment so a
+            // dropped frame cannot skip the short strike window entirely.
+            if (time >= state.impactAt && !state.hitApplied) {
+                state.hitApplied = true;
+                this.applyAttackHits(state);
+            }
+            if (time >= state.endAt) {
+                this.cancelAttack();
+                return;
+            }
 
+            let swing = 0;
+            let lean = 0;
+            let bodyScale = 0;
+            let slashVisible = false;
+            let slashAlpha = 0;
+            let slashScale = 1.1;
+
+            if (time < state.impactAt) {
+                const p = Phaser.Math.Clamp(
+                    (time - state.startAt) / Math.max(1, state.impactAt - state.startAt),
+                    0,
+                    1
+                );
+                swing = -1 + p * p;
+                lean = -0.08 * Math.sin(p * Math.PI);
+                bodyScale = 0.02 * p;
+            } else if (time < state.strikeEndAt) {
+                const p = Phaser.Math.Clamp(
+                    (time - state.impactAt) / Math.max(1, state.strikeEndAt - state.impactAt),
+                    0,
+                    1
+                );
+                const eased = 1 - Math.pow(1 - p, 2);
+                swing = eased * 1.25;
+                lean = 0.13 * Math.sin(p * Math.PI);
+                bodyScale = 0.045 * Math.sin(p * Math.PI);
+                slashVisible = true;
+                slashAlpha = 0.95 - p * 0.3;
+                slashScale = 1.1 + p * 0.3;
+            } else {
+                const p = Phaser.Math.Clamp(
+                    (time - state.strikeEndAt) / Math.max(1, state.endAt - state.strikeEndAt),
+                    0,
+                    1
+                );
+                swing = 1.25 * (1 - p) * (1 - p);
+                lean = 0.12 * (1 - p);
+                bodyScale = 0.02 * (1 - p);
+                slashVisible = true;
+                slashAlpha = 0.65 * (1 - p);
+                slashScale = 1.4;
+            }
+
+            const dir = state.dir;
+            const swingScale = state.reduced ? 0.5 : 1;
+            const weaponAngle = state.angle + swing * swingScale;
+            const perpX = -dir.y;
+            const perpY = dir.x;
+            const handX = this.player.x + dir.x * 7 + perpX * 4;
+            const handY = this.player.y - 2 + dir.y * 7 + perpY * 4;
+
+            if (this.attackWeapon) {
+                this.attackWeapon
+                    .setPosition(handX, handY)
+                    .setRotation(weaponAngle)
+                    .setDepth(this.player.y + 2)
+                    .setAlpha(state.reduced ? 0.9 : 1);
+            }
+            if (this.attackSlash) {
+                this.attackSlash
+                    .setPosition(
+                        this.player.x + dir.x * 30,
+                        this.player.y - 3 + dir.y * 30
+                    )
+                    .setRotation(state.angle)
+                    .setScale(slashScale)
+                    .setAlpha(slashAlpha)
+                    .setVisible(slashVisible)
+                    .setDepth(this.player.y + 3);
+            }
+
+            if (!state.reduced) {
+                this.player.setRotation(lean);
+                this.player.setScale(1 + bodyScale, 1 - bodyScale * 0.35);
+            }
+        }
+
+        applyAttackHits(state) {
+            if (!this.player || !this.dungeon) {
+                return;
+            }
+            const dir = state.dir;
             const playerTile = this.entityTile(this.player);
             let hits = 0;
+
             this.enemies.getChildren().forEach((enemy) => {
                 if (!enemy.active || enemy.state === 'dead') {
                     return;
@@ -1375,16 +1584,43 @@ function createDungeonSceneClass(deps) {
                 if (!hasLineOfSight(this.dungeon.grid, playerTile, this.entityTile(enemy))) {
                     return;
                 }
-                this.damageEnemy(enemy, 1, this.player, dir);
+                const def = ENEMY_DEFS[enemy.enemyType];
+                const contactDistance = Math.max(0, distance - Math.max(6, def.body[0] / 2));
+                this.damageEnemy(enemy, 1, this.player, dir, {
+                    x: this.player.x + (dx / distance) * contactDistance,
+                    y: this.player.y - 3 + (dy / distance) * contactDistance,
+                });
                 hits += 1;
             });
 
-            if (hits > 0 && !reducedMotion) {
-                this.cameras.main.shake(70, 0.0025);
+            if (hits > 0) {
+                if (!state.reduced) {
+                    this.cameras.main.shake(75, 0.003);
+                }
             }
         }
 
-        damageEnemy(enemy, amount, source, dir) {
+        cancelAttack() {
+            if (this.attackWeapon) {
+                this.attackWeapon.destroy();
+                this.attackWeapon = null;
+            }
+            if (this.attackSlash) {
+                this.attackSlash.destroy();
+                this.attackSlash = null;
+            }
+            this.attackState = null;
+            this.resetPlayerPose();
+        }
+
+        resetPlayerPose() {
+            if (this.player && this.player.active) {
+                this.player.setRotation(0);
+                this.player.setScale(1);
+            }
+        }
+
+        damageEnemy(enemy, amount, source, dir, impactPoint = null) {
             if (!enemy.active || enemy.state === 'dead' || this.mode !== 'playing') {
                 return;
             }
@@ -1392,18 +1628,45 @@ function createDungeonSceneClass(deps) {
             enemy.hp -= amount;
             if (enemy.hp > 0) {
                 audio.playHit();
+                enemy.recoilTween?.stop();
+                enemy.recoilTween = null;
+                enemy.setScale(1);
+                enemy.setAngle(0);
                 enemy.setTintFill(0xffffff);
                 this.time.delayedCall(65, () => {
                     if (enemy.active) {
                         enemy.clearTint();
                     }
                 });
-                enemy.hurtUntil = this.time.now + 170;
+                enemy.hurtUntil = this.time.now + 190;
                 const angle = dir
                     ? Math.atan2(dir.y, dir.x)
                     : Math.atan2(enemy.y - source.y, enemy.x - source.x);
                 enemy.body.setVelocity(Math.cos(angle) * 150, Math.sin(angle) * 150);
-                this.spawnBurst(enemy.x, enemy.y - 6, 0xffe3a3, 6);
+                if (!reducedMotion) {
+                    enemy.recoilTween = this.tweens.add({
+                        targets: enemy,
+                        scaleX: 1.16,
+                        scaleY: 0.84,
+                        angle: dir ? (dir.x < 0 ? -7 : 7) : 0,
+                        duration: 55,
+                        yoyo: true,
+                        ease: 'Quad.out',
+                        onComplete: () => {
+                            enemy.recoilTween = null;
+                            if (enemy.active) {
+                                enemy.setScale(1);
+                                enemy.setAngle(0);
+                            }
+                        },
+                    });
+                }
+                this.spawnBurst(
+                    impactPoint ? impactPoint.x : enemy.x,
+                    impactPoint ? impactPoint.y : enemy.y - 6,
+                    0xffe3a3,
+                    6
+                );
                 return;
             }
 
@@ -1415,6 +1678,10 @@ function createDungeonSceneClass(deps) {
                 return;
             }
             const def = ENEMY_DEFS[enemy.enemyType];
+            enemy.recoilTween?.stop();
+            enemy.recoilTween = null;
+            enemy.setScale(1);
+            enemy.setAngle(0);
             enemy.state = 'dead';
             enemy.body.enable = false;
             this.enemies.remove(enemy, false, false);
@@ -1523,6 +1790,7 @@ function createDungeonSceneClass(deps) {
         }
 
         stopActors() {
+            this.cancelAttack();
             if (this.player && this.player.body && this.player.body.enable) {
                 this.player.body.setVelocity(0, 0);
                 this.player.anims.stop();
@@ -2046,6 +2314,7 @@ function createDungeonSceneClass(deps) {
         }
 
         debugSnapshot() {
+            const now = this.time.now;
             return {
                 mode: this.mode,
                 depth: this.depth,
@@ -2066,6 +2335,27 @@ function createDungeonSceneClass(deps) {
                 player: this.player ? {
                     x: Math.round(this.player.x),
                     y: Math.round(this.player.y),
+                    rotation: Number(this.player.rotation.toFixed(3)),
+                    scaleX: Number(this.player.scaleX.toFixed(3)),
+                    scaleY: Number(this.player.scaleY.toFixed(3)),
+                } : null,
+                facing: this.playerFacing ? {
+                    x: Number(this.playerFacing.x.toFixed(3)),
+                    y: Number(this.playerFacing.y.toFixed(3)),
+                } : null,
+                joystick: hud.getMoveVector(),
+                attack: this.attackState ? {
+                    phase: now < this.attackState.impactAt
+                        ? 'windup'
+                        : (now < this.attackState.strikeEndAt ? 'strike' : 'recovery'),
+                    hitApplied: this.attackState.hitApplied,
+                    dir: {
+                        x: Number(this.attackState.dir.x.toFixed(3)),
+                        y: Number(this.attackState.dir.y.toFixed(3)),
+                    },
+                    hasWeapon: Boolean(this.attackWeapon),
+                    hasSlash: Boolean(this.attackSlash),
+                    slashVisible: Boolean(this.attackSlash?.visible),
                 } : null,
                 dungeon: this.dungeon ? {
                     width: this.dungeon.width,
@@ -2108,6 +2398,18 @@ function createDungeonSceneClass(deps) {
             this.health = Math.max(0, Math.min(MAX_HEALTH, Math.floor(Number(health) || 0)));
             hud.setHealth(this.health);
             return this.health;
+        }
+
+        debugAttack(x = 0, y = 1) {
+            if (this.mode !== 'playing') {
+                return false;
+            }
+            const dir = new Phaser.Math.Vector2(Number(x) || 0, Number(y) || 0);
+            if (dir.lengthSq() < 0.01) {
+                dir.set(0, 1);
+            }
+            this.attack(dir.normalize());
+            return true;
         }
 
         debugDefeatEnemies() {
@@ -2165,6 +2467,7 @@ export function mountGame(host, bridge, context = {}) {
             teleportToStart: () => scene.debugTeleportTo('start'),
             damage: (amount = 1) => scene.debugDamage(amount),
             setHealth: (health) => scene.debugSetHealth(health),
+            attack: (x = 0, y = 1) => scene.debugAttack(x, y),
             defeatEnemies: () => scene.debugDefeatEnemies(),
         };
     };

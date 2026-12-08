@@ -154,6 +154,44 @@ function drawPlayer(g, frame) {
     g.fillRect(16, 1, 2, 2);
 }
 
+function drawSword(g) {
+    // Leather-wrapped grip and gold pommel.
+    g.fillStyle(PLAYER.ink, 1);
+    g.fillRect(0, 4, 11, 5);
+    g.fillStyle(0x7a4a2c, 1);
+    g.fillRect(1, 4, 8, 3);
+    g.fillStyle(0xb97b45, 1);
+    g.fillRect(2, 4, 2, 2);
+    g.fillStyle(PLAYER.gold, 1);
+    g.fillRect(0, 3, 2, 7);
+
+    // Crossguard.
+    g.fillStyle(PLAYER.ink, 1);
+    g.fillRect(9, 1, 4, 10);
+    g.fillStyle(PLAYER.gold, 1);
+    g.fillRect(10, 2, 2, 8);
+
+    // Steel blade.
+    g.fillStyle(PLAYER.ink, 1);
+    g.fillRect(12, 2, 19, 8);
+    g.fillStyle(PLAYER.steel, 1);
+    g.fillRect(12, 3, 18, 6);
+    g.fillStyle(0xffffff, 1);
+    g.fillRect(14, 3, 13, 1);
+    g.fillStyle(PLAYER.steelDark, 1);
+    g.fillRect(13, 7, 12, 1);
+    g.fillStyle(PLAYER.teal, 0.85);
+    g.fillRect(16, 5, 4, 1);
+
+    // Tapered tip.
+    g.fillStyle(PLAYER.ink, 1);
+    g.fillTriangle(30, 2, 36, 6, 30, 10);
+    g.fillStyle(PLAYER.steel, 1);
+    g.fillTriangle(30, 3, 34, 6, 30, 9);
+    g.fillStyle(0xffffff, 1);
+    g.fillTriangle(31, 3, 33, 6, 31, 6);
+}
+
 function drawSlime(g, frame) {
     const squash = frame === 2 ? 1 : 0;
     const top = 5 + squash;
@@ -504,6 +542,11 @@ export function createDungeonTextures(scene) {
     g.clear();
     drawPlayer(g, 2);
     g.generateTexture('dungeon-player-2', 32, 32);
+    g.clear();
+
+    // Sword used by the character-anchored attack animation.
+    drawSword(g);
+    g.generateTexture('dungeon-sword', 36, 12);
     g.clear();
 
     drawSlime(g, 1);

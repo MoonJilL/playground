@@ -15,7 +15,7 @@ VALUES
 ((SELECT id FROM categories WHERE slug = 'adventure'), 'Dungeon Escape', 'dungeon-escape',
  'Explore a dungeon, avoid hazards, and find the exit.',
  'Navigate through the dungeon rooms, collect treasures and keys, avoid traps and patrolling hazards, and reach the exit portal to maximize your score.',
- 'Desktop: Arrow keys or WASD to move, P or Esc to pause. Mobile: On-screen directional pad.',
+ 'Desktop: Arrow keys or WASD to move, P or Esc to pause. Mobile: On-screen joystick and attack button.',
  'public/assets/images/games/dungeon-escape.webp', 'games/dungeon-escape/index.php', 1, 1, 1),
 
 ((SELECT id FROM categories WHERE slug = 'arcade'), 'Pixel Jumper', 'pixel-jumper',
