@@ -1,0 +1,253 @@
+/* ==========================================================================
+   Playground Category Pages Styles (Phase 3.6)
+   Routes: /categories, /categories/{slug}
+   ========================================================================== */
+
+/* 1. Hero & Breadcrumb */
+.categories-hero {
+    padding-block: var(--space-10) var(--space-8);
+    background-image: var(--gradient-hero-surface);
+    border-bottom: 1px solid var(--color-border);
+}
+
+.categories-hero--detail {
+    padding-top: var(--space-8);
+}
+
+.cat-breadcrumb {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-bottom: var(--space-6);
+    font-size: var(--text-body-sm);
+    color: var(--color-muted);
+}
+
+.cat-breadcrumb a {
+    color: var(--color-muted);
+    font-weight: var(--weight-medium);
+    transition: color var(--transition-fast);
+}
+
+.cat-breadcrumb a:hover,
+.cat-breadcrumb a:focus-visible {
+    color: var(--color-primary);
+}
+
+.cat-breadcrumb [aria-current="page"] {
+    color: var(--color-text);
+    font-weight: var(--weight-semibold);
+}
+
+.cat-breadcrumb__sep {
+    color: var(--color-border-strong);
+}
+
+.categories-hero__inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-6);
+}
+
+.categories-hero__copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+    max-width: 640px;
+    min-width: 0;
+}
+
+.categories-hero__desc {
+    max-width: 56ch;
+}
+
+.categories-hero__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    padding-top: var(--space-1);
+}
+
+.categories-hero__stats {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+}
+
+.cat-stat {
+    min-width: 144px;
+    padding: var(--space-4) var(--space-5);
+}
+
+.cat-detail-badge-row {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+/* 2. Category Icons */
+.cat-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: var(--radius-md);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background-color: var(--color-primary-soft);
+    color: var(--color-primary);
+    transition: transform var(--transition-fast);
+}
+
+.cat-icon--sm {
+    width: 38px;
+    height: 38px;
+}
+
+.cat-icon--sm svg {
+    width: 20px;
+    height: 20px;
+}
+
+.cat-icon--adventure {
+    background-color: var(--color-primary-soft);
+    color: var(--color-primary);
+}
+
+.cat-icon--arcade {
+    background-color: var(--color-accent-soft);
+    color: var(--color-accent-text);
+}
+
+.cat-icon--puzzle {
+    background-color: var(--color-secondary-soft);
+    color: var(--color-secondary-text);
+}
+
+.cat-icon--action {
+    background-color: var(--color-danger-soft);
+    color: var(--color-danger-text);
+}
+
+.cat-icon--quiz {
+    background: var(--gradient-purple-blue);
+    color: var(--color-surface);
+}
+
+/* 3. Overview Cards */
+.categories-section {
+    padding-top: var(--space-10);
+    padding-bottom: var(--space-16);
+}
+
+.categories-overview-grid {
+    align-items: stretch;
+}
+
+.cat-overview-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding: var(--space-6);
+    border-radius: var(--radius-xl);
+    min-width: 0;
+}
+
+.cat-overview-card:hover .cat-icon {
+    transform: scale(1.07) rotate(-3deg);
+}
+
+.cat-overview-card__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+
+.cat-overview-card__title {
+    font-size: var(--text-title-md);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-snug);
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+}
+
+.cat-overview-card__desc {
+    font-size: var(--text-body-sm);
+    color: var(--color-muted);
+    line-height: var(--leading-normal);
+}
+
+.cat-overview-card__footer {
+    margin-top: auto;
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-border);
+}
+
+.cat-overview-card__cta {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-body-sm);
+    font-weight: var(--weight-semibold);
+    color: var(--color-primary);
+    transition: transform var(--transition-fast);
+}
+
+.cat-overview-card:hover .cat-overview-card__cta {
+    transform: translateX(3px);
+}
+
+/* 4. Empty Category Helpers */
+.cat-empty-switcher {
+    padding: var(--space-4) var(--space-5);
+    margin-bottom: var(--space-6);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-sm);
+}
+
+.cat-empty__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-3);
+    margin-top: var(--space-2);
+}
+
+/* 5. Responsive */
+@media (max-width: 768px) {
+    .categories-hero {
+        padding-block: var(--space-8) var(--space-6);
+    }
+
+    .categories-hero__stats {
+        width: 100%;
+    }
+
+    .cat-stat {
+        flex: 1 1 0;
+    }
+
+    .categories-section {
+        padding-top: var(--space-8);
+        padding-bottom: var(--space-12);
+    }
+}
+
+@media (max-width: 640px) {
+    .categories-hero__actions,
+    .cat-empty__actions {
+        width: 100%;
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .categories-hero__actions .btn,
+    .cat-empty__actions .btn {
+        width: 100%;
+    }
+}

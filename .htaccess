@@ -1,0 +1,37 @@
+# Disable directory browsing and ensure front controller is the directory index
+Options -Indexes
+DirectoryIndex index.php
+
+# Prevent access to sensitive standalone files
+<FilesMatch "^(\.htaccess|\.gitignore|\.env|composer\.(json|lock)|package(-lock)?\.json)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Block direct HTTP access to internal folders
+    RewriteRule ^(app|config|database|docs|routes|views)(/|$) - [F,L,NC]
+
+    # Block hidden files/directories (except .well-known)
+    RewriteRule (^|/)\.(?!well-known/) - [F,L]
+
+    # Route /games and /games/{slug} through front controller unless requesting a raw file
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^games(/.*)?$ index.php [L,QSA,NC]
+
+    # Block direct access to physical files inside games/
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^games/ - [F,L,NC]
+
+    # Forward all other non-file/non-directory requests to front controller
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ index.php [L,QSA]
+</IfModule>

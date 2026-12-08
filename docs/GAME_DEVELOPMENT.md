@@ -1,0 +1,407 @@
+# PLAYGROUND
+## Game Development Architecture & Integration Guide
+
+**Version:** 1.0  
+**Phase:** Phase 4 — Game Development Standard  
+**Stack:** PHP 7.4+ Native, MySQL (PDO), HTML5/CSS3, JS ES6+, GSAP 3.12.5, Phaser 3.80.1  
+**Target Hosting:** InfinityFree (Apache + PHP + MySQL)
+
+---
+
+## 1. Tujuan & Cakupan
+
+Dokumen ini menetapkan standar arsitektur, kontrak integrasi, lifecycle, keamanan, performa, dan pengujian untuk seluruh mini-game di Playground sebelum implementasi game pertama dimulai.
+
+Seluruh game wajib mematuhi spesifikasi produk dan UI pada:
+- `AGENTS.md`
+- `docs/PRD.md`
+- `docs/DESIGN.md`
+- `docs/DEVELOPMENT.md`
+- `docs/DATABASE.md`
+
+### Daftar Game & Urutan Pengembangan yang Disarankan
+
+| Urutan | Judul | Slug | Engine Wajib | Kategori |
+|---|---|---|---|---|
+| 1 | Snake Reloaded | `snake-reloaded` | Vanilla JS + HTML5 Canvas | Arcade |
+| 2 | Brain Battle | `brain-battle` | Vanilla JS + DOM | Quiz |
+| 3 | Pixel Jumper | `pixel-jumper` | Phaser.js 3.80.1 | Arcade |
+| 4 | Space Defender | `space-defender` | Phaser.js 3.80.1 | Action |
+| 5 | Gem Match | `gem-match` | Vanilla JS + DOM/CSS | Puzzle |
+| 6 | Dungeon Escape | `dungeon-escape` | Phaser.js 3.80.1 | Adventure |
+
+**Status implementasi:** Snake Reloaded (Phase 4.1), Dungeon Escape (Phase 4.2), Pixel Jumper (Phase 4.3), dan Gem Match (Phase 4.4) sudah playable. Space Defender (Phase 4.5) dan Brain Battle (Phase 4.6) menunggu fase implementasinya.
+
+### Catatan Integrasi Phaser & DOM Game pada Play Shell (Phase 4.2–4.4)
+
+- `game-bridge.js` memanggil `event.preventDefault()` untuk `Arrow*` dan `Space` saat game berstatus `playing` agar halaman tidak menggulir. Phaser `KeyboardManager` mengabaikan event yang sudah `defaultPrevented`, sehingga game Phaser **tidak boleh** hanya mengandalkan `this.input.keyboard.addKeys()` untuk tombol tersebut.
+- Solusi yang dipakai Dungeon Escape dan Pixel Jumper: modul memasang listener `window` `keydown`/`keyup` sendiri untuk pergerakan (`Arrow`/`WASD`) dan aksi/lompat (`Space`/`J`), lalu membersihkan state tombol saat pause, blur, restart, dan shutdown.
+- Input Phaser tetap aman dipakai untuk tombol yang tidak di-prevent oleh bridge. Jika pola ini dibutuhkan game Phaser berikutnya, ekstrak helper bersama daripada menduplikasi logika.
+- Pixel Jumper memakai stage aspect `16 / 10` (`960×600`) via `aspect_ratio` dan `use_phaser => true` di `games/pixel-jumper/index.php`, serta aset prosedural + Web Audio lokal di `public/assets/games/pixel-jumper/`.
+- Gem Match (Phase 4.4) menggunakan `engine => 'dom'`, `use_phaser => false`, dan `aspect_ratio => '1 / 1'` di `games/gem-match/index.php` dengan board 8×8 Vanilla JS + DOM/SVG + CSS GPU-composited (`translate3d`), Pointer Events terpadu untuk klik/drag/tap/swipe, keyboard navigasi grid, 5 level progresif, Web Audio lokal, serta kalibrasi batas skor `config/games.php` (`max_score=250000`, `max_score_per_second=1000`).
+
+---
+
+## 2. Hasil Audit Infrastruktur Saat Ini (Pra-Phase 4)
+
+Pemeriksaan terhadap codebase setelah selesainya Phase 3.1–3.7 menghasilkan temuan berikut:
+
+1. **Struktur `games/` & Proteksi `.htaccess` (Sudah Aktif)**
+   - Enam direktori game sudah tersedia di `games/<slug>/`; `games/snake-reloaded/`, `games/dungeon-escape/`, `games/pixel-jumper/`, dan `games/gem-match/` kini berisi entry `index.php`, sedangkan `space-defender/` dan `brain-battle/` masih berisi `.gitkeep`.
+   - Root `.htaccess` meneruskan URL non-file `/games/{slug}` dan `/games/{slug}/play` ke front controller `index.php`, serta memblokir akses langsung ke file fisik di dalam `games/` dengan status `403`.
+   - `games/.htaccess` mematikan `Options -Indexes`, mengaktifkan `DirectorySlash Off` (mencegah redirect 301 otomatis pada `/games/{slug}`), dan menolak akses HTTP langsung (`403`) ke seluruh ekstensi file (`.php`, `.js`, `.css`, `.json`, gambar, audio).
+   - **Konsekuensi arsitektural:** Browser **tidak boleh** memuat file JS/CSS/gambar/audio langsung dari URL `/games/<slug>/...`. Seluruh aset statis game yang harus diunduh browser wajib ditempatkan di `public/assets/games/<slug>/`, sedangkan kode entry PHP server-side berada di `games/<slug>/index.php`.
+
+2. **Router & Controller Play (Sudah Diimplementasikan — Phase 4.1)**
+   - Tautan **Play Now** di Homepage, Game Card, Game Detail, dan Game Leaderboard mengarah ke `/games/{slug}/play`.
+   - `GET /games/{slug}/play` ditangani `GameController::play()` melalui `routes/web.php`. Slug tidak valid, game tidak aktif, atau game tanpa modul playable yang diminta langsung → `404` / fallback *Coming in Phase 4*.
+   - Modul game dimuat server-side melalui `resolve_game_entry()` dan dirender di dalam shared layout.
+
+3. **Player Identity (Sudah Aktif & Terverifikasi)**
+   - `App\Helpers\PlayerIdentity` memvalidasi cookie `HttpOnly` `pg_guest_token` (`SameSite=Lax`, `Secure` saat HTTPS) menggunakan hash SHA-256 terhadap `players.guest_token_hash`.
+   - `views/layouts/main.php` menyuntikkan `<meta name="csrf-token">`, `data-base-url`, `data-current-player-id`, dan `data-current-player-nickname` pada `<body>`.
+   - `public/assets/js/components/player-identity.js` menangani pembuatan & perubahan nickname melalui `POST /player/identity` dengan proteksi CSRF.
+   - **Onboarding play:** `game-bridge.js` memicu `pg:open-nickname-modal` sebelum run pertama jika cookie guest belum ada, lalu menunggu modal tertutup sebelum memulai gameplay.
+
+4. **Play Nonce & Score Submission API (Sudah Diimplementasikan — Phase 4.1)**
+   - `POST /api/play-sessions` menerbitkan `play_nonce` sekali pakai (32 hex, TTL 2 jam, maks 10 nonce per PHP session) dan menyimpan `started_at`.
+   - `POST /api/scores` memvalidasi cookie guest, CSRF, rate limit, `play_nonce`, durasi server-side, dan kewajaran skor sebelum menulis ke tabel `scores`.
+
+5. **Vendor Library Frontend**
+   - `public/assets/vendor/gsap/gsap.min.js` dan `ScrollTrigger.min.js` (`3.12.5`) sudah tersedia lokal.
+   - `public/assets/vendor/phaser/phaser.min.js` (`3.80.1`) sudah tersedia lokal dan dimuat kondisional (`defer`) hanya ketika game mengaktifkan `use_phaser`. Library ini diverifikasi dari npm tarball resmi (SHA-1 `d387d7e04042218f74b9d22e261f437e54464440`) dan tidak bergantung pada CDN.
+   - `public/assets/audio/` masih kosong (hanya `.gitkeep`); audio game disintesis via Web Audio di modul game.
+
+---
+
+## 3. Arsitektur Game Runtime
+
+### 3.1 Alur Request Halaman Bermain (`GET /games/{slug}/play`)
+
+```text
+Browser
+  │  GET /games/{slug}/play
+  ▼
+index.php (start_app_session + Router)
+  │
+  ▼
+GameController::play($params)
+  ├─ 1. Validasi format slug & cari game aktif (`is_active = 1`)
+  ├─ 2. Validasi keamanan `game_path` (di dalam `games/`, tanpa `..`, file ada)
+  ├─ 3. Resolve `PlayerIdentity::current()` & personal best dari `scores` (jika ada)
+  ├─ 4. Render `views/games/play.php` di dalam `views/layouts/main.php`
+  │       └─ Meng-include `games/{slug}/index.php` secara server-side (ob_start/require)
+  ▼
+Shared Layout + Game Play Shell + Game Module Assets (`public/assets/games/{slug}/`)
+```
+
+### 3.2 Pemisahan Tanggung Jawab
+
+| Komponen | Lokasi | Tugas |
+|---|---|---|
+| **Platform Shell & HUD** | `views/games/play.php`, `public/assets/css/pages/game-play.css` | Header game, HUD skor & best score, kontrol Pause/Restart/Mute, panel instruksi/kontrol, dan Game-Over Modal |
+| **Game Bridge (JS)** | `public/assets/js/core/game-bridge.js` | Menjembatani modul game dengan UI shell, mengelola lifecycle, memanggil `POST /api/play-sessions` & `POST /api/scores`, menangani fallback nickname modal |
+| **Server-Side Game Entry** | `games/<slug>/index.php` | Konfigurasi & markup stage game yang hanya dieksekusi oleh `GameController::play()` (diblokir akses HTTP langsung) |
+| **Public Game Runtime** | `public/assets/games/<slug>/` | File JS ES6+, CSS khusus game, sprite, dan audio yang dimuat browser melalui `asset('games/<slug>/...')` |
+| **Play Session & Score API** | `app/Controllers/Api/ScoreApiController.php` | Mengelola `POST /api/play-sessions` dan `POST /api/scores` |
+
+### 3.3 Aturan Wajib Shared Layout
+
+- Game **tidak boleh** memiliki HTML shell `<!DOCTYPE html>` sendiri.
+- Seluruh game dirender di dalam `#game-stage` pada `views/games/play.php` yang dibungkus `views/layouts/main.php`.
+- `GameController::play()` wajib memverifikasi `game_path` dengan `realpath()` agar selalu berada di bawah direktori `app_config('paths.games')` dan berakhiran `.php`.
+
+---
+
+## 4. Standar Struktur Setiap Game
+
+### 4.1 Direktori Server-Side (Terproteksi `.htaccess`)
+
+```text
+games/<slug>/
+└── index.php          # Mengembalikan config array atau merender mount container spesifik game
+```
+
+Kontrak `games/<slug>/index.php`:
+- Tidak boleh mengakses `$_POST`/`$_GET` secara langsung untuk mutasi database.
+- Tidak boleh menerima parameter `player_id` atau melakukan query skor sendiri.
+- Berfungsi mendefinisikan metadata runtime game (seperti `engine`, `assets`, `stage_aspect`, `use_phaser`) dan markup container internal `#game-canvas-host` bila dibutuhkan.
+
+### 4.2 Direktori Aset Publik Game
+
+```text
+public/assets/games/<slug>/
+├── game.js            # Entry point ES6 module (`mount(hostElement, bridge, config)`)
+├── game.css           # Opsional, khusus DOM/Canvas game (scoped dengan prefix `.pg-<slug>-*`)
+├── scenes/            # Opsional (untuk game Phaser multi-scene)
+├── entities/          # Opsional (player, enemy, item, obstacle)
+└── assets/            # Opsional (sprite sheets .webp/.png, audio .ogg/.mp3 khusus game)
+```
+
+### 4.3 Kontrak Modul JavaScript Game
+
+Setiap `public/assets/games/<slug>/game.js` wajib mengekspor interface standar agar `game-bridge.js` dapat berinteraksi seragam dengan Phaser, Canvas, maupun DOM game:
+
+```javascript
+/**
+ * @param {HTMLElement} host - Elemen container di dalam #game-stage
+ * @param {object} bridge - Instance PlaygroundGameBridge
+ * @param {object} context - { slug, title, bestScore, reducedMotion }
+ * @returns {{ start: Function, pause: Function, resume: Function, restart: Function, setMuted: Function, destroy: Function }}
+ */
+export function mountGame(host, bridge, context) {
+    // ...
+}
+```
+
+Aturan kontrak:
+- Modul game **tidak boleh** memanggil `fetch('/api/scores')` secara langsung; semua pengiriman skor harus melalui `bridge.emit('gameOver', { score, durationSeconds, stats })`.
+- Modul game **tidak boleh** menyentuh cookie atau membaca `localStorage` untuk identitas pemain.
+- `destroy()` wajib membersihkan `requestAnimationFrame`, `setInterval`, event listener global (`window`/`document`), dan instance `Phaser.Game.destroy(true)` agar tidak terjadi memory leak.
+
+---
+
+## 5. Game Lifecycle & Kontrak Event
+
+Setiap game harus mengikuti mesin status (state machine) berikut:
+
+```text
+  [loading] ──(assets siap)──▶ [ready] ──(user klik Start + play_nonce siap)──▶ [playing]
+                                  ▲                                               │   ▲
+                                  │                                   (pause)     ▼   │ (resume)
+                             (restart:                                         [paused]
+                           play_nonce baru)                                       │
+                                  │                                      (kalah/selesai)
+                                  └─────────── [scoreSubmission] ◀── [gameOver] ◀─┘
+```
+
+### 5.1 Definisi State
+
+1. **`loading`**: Memuat modul game, vendor (Phaser jika perlu), sprite/audio, dan menampilkan skeleton/progress indicator tanpa layout shift.
+2. **`ready`**: Aset siap, overlay *Start Screen* ditampilkan beserta ringkasan kontrol desktop/mobile. Timer permainan **belum berjalan**.
+3. **`playing`**: Pemain menekan *Start / Play*; `bridge` memastikan identitas guest & `play_nonce` dari server aktif, lalu gameplay dan timer berjalan.
+4. **`paused`**: Gameplay dan timer durasi berhenti total; overlay *Paused* tampil dengan opsi *Resume* dan *Restart*.
+   - **Auto-pause wajib**: Saat `document.visibilityState === 'hidden'` atau `window` kehilangan fokus (`blur`) pada game aksi/arcade (*Dungeon Escape*, *Pixel Jumper*, *Snake Reloaded*, *Space Defender*), game harus otomatis masuk state `paused` (kecuali bila sudah `gameOver`).
+5. **`gameOver`**: Gameplay berhenti, skor final terkunci (`immutable`), dan ringkasan run ditampilkan pada Game-Over Modal.
+6. **`scoreSubmission`**: `bridge` mengirim skor + `play_nonce` ke `POST /api/scores` dengan indikator *Saving score...*, lalu menampilkan hasil (*Saved*, *New Personal Best!*, atau pesan error aman beserta opsi retry bila kegagalan bersifat jaringan).
+
+### 5.2 Event Konseptual Wajib (`PlaygroundGameBridge`)
+
+| Event | Pengirim | Payload Minimal | Efek pada Platform Shell |
+|---|---|---|---|
+| `gameReady` | Game module | `{ engine }` | Menyembunyikan loader, mengaktifkan tombol Start |
+| `gameStarted` | Bridge / Game | `{ nonceIssuedAt }` | Mengunci HUD mode bermain, memulai timer UI |
+| `scoreUpdated` | Game module | `{ score }` | Memperbarui tampilan *Current Score* di HUD secara halus |
+| `gamePaused` | Game / Shell | `{ reason }` | Menampilkan overlay Pause & tombol Resume |
+| `gameResumed` | Game / Shell | `{}` | Menutup overlay Pause & melanjutkan gameplay |
+| `gameOver` | Game module | `{ score, durationSeconds, meta? }` | Membuka Game-Over Modal & memicu `POST /api/scores` |
+
+---
+
+## 6. Integrasi Player Identity
+
+1. **Verifikasi Server-Side Sebagai Sumber Kebenaran**
+   - Identitas pemain hanya dianggap valid jika cookie `HttpOnly` `pg_guest_token` terverifikasi terhadap `players.guest_token_hash` di server (`PlayerIdentity::current()`).
+   - `localStorage` (`pg_player_id`, `pg_player_nickname`) hanya digunakan untuk sinkronisasi tampilan UI. Token mentah tidak pernah disimpan di `localStorage`.
+
+2. **Alur Saat Pemain Belum Memiliki Identitas**
+   - Pengunjung tanpa cookie tetap boleh membuka `/games/{slug}/play` dan melihat stage serta instruksi game (*state `ready`*).
+   - Ketika pengunjung menekan **Start** (atau sebelum sesi bermain dimulai / sebelum skor dikirim):
+     - Jika belum ada identitas guest (`!bridge.hasPlayer()`), platform membuka modal `"Who are you, Player?"` (`components/nickname-modal.php`).
+     - Setelah pemain mengirim nickname yang valid ke `POST /player/identity`, server menetapkan cookie `HttpOnly` `pg_guest_token`, merespons `{ ok: true, player: { id, nickname } }`, lalu `bridge` melanjutkan pemanggilan `POST /api/play-sessions` dan memulai permainan.
+   - Mode alternatif tanpa menyimpan skor (*Practice Mode*) tidak direkomendasikan sebagai default agar seluruh run di halaman play tercatat konsisten, namun jika diperlukan dapat dibedakan eksplisit.
+
+3. **Sinkronisasi Nickname Global**
+   - Mengubah nickname lewat navbar atau modal tetap mempertahankan `players.id` yang sama dan langsung memperbarui nama pemain di HUD permainan.
+
+---
+
+## 7. Integrasi Score Submission & Validasi Backend
+
+### 7.1 Inisialisasi Sesi Bermain (`POST /api/play-sessions`)
+
+Dipanggil setiap kali pemain memulai run baru (awal main maupun **Play Again / Restart**).
+
+**Request:**
+- Method: `POST /api/play-sessions`
+- Cookie: `pg_guest_token` (`HttpOnly`) + `pg_session`
+- Headers: `Content-Type: application/json`, `Accept: application/json`, `X-CSRF-Token: <csrf>`
+- Body: `{ "game_slug": "snake-reloaded", "_token": "<csrf>" }`
+
+**Backend Process:**
+1. Verifikasi CSRF token (`verify_csrf_token`).
+2. Verifikasi pemain dari cookie `HttpOnly` (`PlayerIdentity::current()`). Jika null → `401 Unauthorized`.
+3. Validasi `game_slug` dan pastikan game aktif (`games.is_active = 1`). Jika tidak → `404 Not Found`.
+4. Rate limit pembuatan sesi bermain (mis. maks 30 sesi/menit per player/IP) untuk mencegah spam.
+5. Buat `play_nonce = bin2hex(random_bytes(16))`.
+6. Simpan ke `$_SESSION['pg_play_sessions'][$play_nonce]`:
+   ```php
+   [
+       'player_id' => (int) $player['id'],
+       'game_id' => (int) $game['id'],
+       'slug' => (string) $game['slug'],
+       'started_at' => time(),
+       'expires_at' => time() + 7200, // 2 jam
+   ]
+   ```
+   *(Batasi ukuran antrean sesi aktif di PHP session, mis. maks 10 entri terbaru per user agar session tetap ringan.)*
+7. Response `201 Created`:
+   ```json
+   {
+     "ok": true,
+     "play_nonce": "a1b2c3...",
+     "started_at": 1796600000
+   }
+   ```
+
+### 7.2 Pengiriman Skor (`POST /api/scores`)
+
+Dipanggil oleh `PlaygroundGameBridge` tepat satu kali saat event `gameOver`.
+
+**Request:**
+- Method: `POST /api/scores`
+- Cookie: `pg_guest_token` (`HttpOnly`) + `pg_session`
+- Headers: `Content-Type: application/json`, `Accept: application/json`, `X-CSRF-Token: <csrf>`
+- Body:
+  ```json
+  {
+    "game_slug": "snake-reloaded",
+    "score": 1240,
+    "duration_seconds": 86,
+    "play_nonce": "a1b2c3...",
+    "_token": "<csrf>"
+  }
+  ```
+
+**Urutan Validasi Backend (Wajib Ketat):**
+1. **Format & CSRF**: Validasi JSON valid dan `verify_csrf_token()`. Gagal → `403`.
+2. **Autentikasi Guest**: Resolve `PlayerIdentity::current()` dari cookie `HttpOnly`. Tolak `player_id` apa pun yang dikirim lewat JSON. Gagal → `401`.
+3. **Rate Limiting**: Batasi pengiriman skor per `player_id` & IP (implementasi: cooldown 1 detik antar skor & maks 20 submit/10 menit). Terlampaui → `429`.
+4. **Validasi & Konsumsi Atomik `play_nonce`**:
+   - Periksa format nonce (`^[a-f0-9]{32}$`).
+   - Cari di `$_SESSION['pg_play_sessions'][$nonce]`. Tidak ada → `409 Conflict` / `422`.
+   - **Hapus `unset($_SESSION['pg_play_sessions'][$nonce])` segera sebelum operasi DB** agar nonce benar-benar sekali pakai dan tidak dapat di-replay.
+   - Pastikan `expires_at >= time()`, `session['player_id'] === $player['id']`, dan `session['slug'] === $gameSlug`.
+5. **Validasi Game Aktif**: Pastikan game masih ada dan `is_active = 1`.
+6. **Validasi Durasi Server-Side**:
+   - Hitung `$elapsed = max(0, time() - $session['started_at'])`.
+   - `duration_seconds` wajib integer `>= 1` dan `<= $elapsed + 5` (toleransi jitter 5 detik). Jika `duration_seconds` jauh lebih besar dari waktu riil sesi di server → tolak `422`.
+7. **Validasi Kewajaran Skor (Basic MVP Anti-Cheat)**:
+   - `score` wajib integer `>= 0` (tolak float, string non-numerik, negatif, atau melebihi batas atas per game).
+   - Terapkan batas kewajaran per game (`max_score` & `max_score_per_second` untuk skor `> 0` pada game berbasis waktu/aksi).
+   - *Catatan transparansi:* Karena gameplay berjalan di sisi klien (browser), skor dari frontend tidak pernah dianggap data tepercaya mutlak. Validasi ini merupakan lapisan anti-cheat MVP dasar untuk mencegah manipulasi payload mentah yang jelas tidak masuk akal.
+8. **Penyimpanan Database**:
+   - Insert ke tabel `scores` (`player_id`, `game_id`, `score`, `duration_seconds`, `created_at = gmdate('Y-m-d H:i:s')`) menggunakan PDO prepared statement.
+   - Panggil `PlayerModel::touchLastSeen($playerId)`.
+   - Hitung apakah skor baru mengalahkan `best_score` sebelumnya untuk game ini.
+9. **Response `201 Created`**:
+   ```json
+   {
+     "ok": true,
+     "score_id": 42,
+     "score": 1240,
+     "duration_seconds": 86,
+     "is_new_best": true,
+     "personal_best": 1240
+   }
+   ```
+
+### 7.3 Matriks Batas Kewajaran MVP Awal (Disetel di Backend Config)
+
+| Game Slug | Min Durasi | Max Skor per Run | Max Laju Skor/Detik (ketika durasi >= 1) |
+|---|---|---|---|
+| `snake-reloaded` | 1s | 100,000 | 150 |
+| `brain-battle` | 1s | 50,000 | 2,000 |
+| `pixel-jumper` | 1s | 250,000 | 300 |
+| `space-defender` | 1s | 500,000 | 600 |
+| `gem-match` | 1s | 250,000 | 1,000 |
+| `dungeon-escape` | 1s | 200,000 | 400 |
+
+*(Angka batas atas wajib disinkronkan dan dikalibrasi ulang saat masing-masing game selesai di-balancing pada implementasinya.)*
+
+---
+
+## 8. Standar Asset, Audio, Animasi, dan Responsive Design
+
+### 8.1 Asset & Vendor
+
+- **Tanpa CDN produksi**: Seluruh library (`gsap 3.12.5`, `phaser 3.80.1`) disimpan di `public/assets/vendor/` dan dimuat secara lokal.
+- **Gambar**: Format `.webp` atau `.png` (sprite sheet), tanpa menyimpan asset biner ke database sebagai BLOB.
+- **Ukuran**: Optimalkan ukuran sprite/tile agar total payload aset per game tetap ringan (< 1.5 MB) untuk kompatibilitas koneksi mobile dan batas upload InfinityFree.
+
+### 8.2 Audio
+
+- Sediakan tombol **Sound On / Mute** di header Play Shell; preferensi mute disimpan di `localStorage` (`pg_audio_muted`).
+- Gunakan Web Audio API (sintesis efek suara retro ringan) atau berkas `.ogg`/`.mp3` kecil di `public/assets/audio/` atau `public/assets/games/<slug>/assets/`.
+- Jangan memutar audio sebelum interaksi pengguna pertama (*user gesture*) untuk mematuhi kebijakan autoplay browser modern.
+
+### 8.3 Animasi & Visual Polish
+
+- **Di dalam gameplay**:
+  - Game Phaser menggunakan tween, particle emitter, camera shake terukur, dan animasi sprite Phaser.
+  - Game Canvas menggunakan `requestAnimationFrame` delta-time smoothing dan efek visual ringan (hit flash, pop text, trail).
+  - Game DOM menggunakan CSS `transform` dan `opacity` (hindari animasi `width`/`height`/`top`/`left`).
+- **Di UI Platform (HUD & Game-Over Modal)**: Gunakan CSS transitions (150–250ms) dan GSAP (`3.12.5`) bila sesuai.
+- Wajib menghormati `prefers-reduced-motion: reduce` (matikan camera shake berlebih, partikel dekoratif berat, dan transisi panjang).
+
+### 8.4 Responsive Design & Kontrol
+
+- **Desktop**: Keyboard (`Arrow` / `WASD`, `Space`, `P`/`Esc` untuk pause, `1–4` untuk *Brain Battle*) + mouse bila relevan (*Gem Match*, *Brain Battle*). *Dungeon Escape* menambahkan `J` sebagai alternatif serangan.
+- **Pencegahan Scroll Tidak Disengaja**: Selama state `playing`, cegah `event.preventDefault()` pada tombol navigasi game (`ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`, `Space`) ketika fokus berada di stage game, dan terapkan `touch-action: none` pada area canvas/kontrol sentuh. Untuk game Phaser, tangani tombol yang di-prevent ini dengan listener `window` kustom (lihat catatan integrasi Phaser di Bagian 1).
+- **Mobile & Tablet**:
+  - Sediakan kontrol sentuh on-screen yang responsif (D-pad / tombol Aksi / Swipe / Tap langsung) dengan ukuran target sentuh minimal `44×44px`.
+  - Stage game memakai ukuran responsif berbasis container (`aspect-ratio` + CSS/Phaser `Scale.FIT`), menjaga jarak aman agar seluruh stage dan kontrol mobile muat tanpa horizontal overflow (`scrollWidth <= innerWidth`).
+
+---
+
+## 9. Standar Performa & Keamanan
+
+### 9.1 Performa & Kompatibilitas Hosting (InfinityFree)
+
+- Tidak bergantung pada Node.js runtime, WebSocket server, cron job, maupun background daemon.
+- Tidak mengirim posisi karakter atau state frame-by-frame ke server/database; seluruh simulasi gameplay berjalan 100% di browser.
+- Hanya 2 request API per run (`POST /api/play-sessions` saat mulai dan `POST /api/scores` saat game over).
+- Game loop wajib menggunakan delta-time (`dt` di-clamp maks e.g. `0.05s`) agar kecepatan permainan konsisten di layar 60Hz, 120Hz, maupun tab yang baru dibuka kembali.
+
+### 9.2 Keamanan
+
+- Seluruh route akses game melewati `GameController::play()` (blokir akses langsung ke `games/` via `.htaccess`).
+- Validasi ketat `game_path` agar tidak ada path traversal (`..`).
+- Escaping seluruh output PHP menggunakan `e()`.
+- Prepared statements PDO (`PDO::ATTR_EMULATE_PREPARES => false`) untuk seluruh query `scores` dan `games`.
+- CSRF protection + `HttpOnly` guest cookie verification + single-use `play_nonce` + server-side elapsed duration check + rate limiting pada setiap submit skor.
+
+---
+
+## 10. Testing Checklist (Wajib Per Game Sebelum Lanjut ke Game Berikutnya)
+
+Setiap implementasi game di Phase 4 wajib lulus seluruh poin berikut:
+
+### A. PHP, Routing, & Infrastruktur
+- [ ] `php -l` bebas error pada seluruh file PHP baru/diubah.
+- [ ] `GET /games/{slug}/play` mengembalikan HTTP `200` untuk game aktif, dan `404` untuk slug tidak valid / game nonaktif (`is_active = 0`).
+- [ ] Akses langsung ke file di dalam `games/{slug}/` tetap diblokir HTTP `403`.
+- [ ] Tidak ada error pada PHP error log.
+
+### B. Gameplay & Kontrol
+- [ ] State lifecycle berjalan penuh: `loading` → `ready` → `playing` ↔ `paused` → `gameOver` → `scoreSubmission`.
+- [ ] Kontrol desktop (keyboard/mouse) responsif; tombol Arrow/Space tidak menggulir halaman saat bermain.
+- [ ] Kontrol mobile (touch/on-screen buttons/swipe) nyaman dan responsif pada viewport `390×844`.
+- [ ] Auto-pause aktif saat tab/window kehilangan fokus pada game real-time.
+- [ ] Mute/Unmute audio berfungsi dan tidak error di console saat audio context belum unlock.
+- [ ] Restart / Play Again mereset skor, timer, entitas game bersih, dan menerbitkan `play_nonce` baru.
+
+### C. Identitas & Score Submission
+- [ ] Bermain tanpa identitas guest memicu alur nickname (`POST /player/identity`) dan mempertahankan `player_id` saat rename.
+- [ ] `POST /api/scores` menyimpan skor nyata ke tabel `scores` beserta `duration_seconds` akurat.
+- [ ] Replay `play_nonce` yang sama ditolak (`409`/`422`).
+- [ ] Submit tanpa cookie `pg_guest_token` ditolak (`401`), tanpa CSRF ditolak (`403`), skor negatif/tampered ditolak (`422`), spam ditolak (`429`).
+- [ ] Skor tersimpan langsung tampil konsisten di `/profile`, `/history`, `/games/{slug}`, `/leaderboard`, dan `/leaderboard/{slug}`.
+
+### D. Browser, UI, & Regresi
+- [ ] Headless Chrome / DevTools pada Desktop (`1440px`), Tablet (`820px`), dan Mobile (`390px`):
+  - `0` console error, `0` console warning kritis, `0` failed network request.
+  - `0` horizontal overflow (`scrollWidth <= innerWidth`).
+- [ ] `prefers-reduced-motion` terdukung tanpa merusak gameplay.
+- [ ] Regresi halaman Phase 3 (`/`, `/games`, `/games/{slug}`, `/categories`, `/leaderboard`, `/profile`, `/history`, `/admin`) tetap normal.
+- [ ] Database dibersihkan kembali dari data uji QA setelah pengujian selesai.

@@ -1,0 +1,16 @@
+Options -Indexes
+
+# Keep /games/{slug} URLs canonical (no automatic trailing-slash redirect);
+# the front controller handles both forms.
+DirectorySlash Off
+
+# Deny direct access to raw game module files and assets inside games/
+<FilesMatch "\.(php|phtml|inc|html?|js|css|json|md|txt|sql|gitkeep|htaccess|webp|png|jpe?g|gif|svg|mp3|ogg|wav)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>

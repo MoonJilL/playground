@@ -1,0 +1,157 @@
+/* ==========================================================================
+   Snake Reloaded — Arena & Touch Controls Styles (Phase 4.1)
+   ========================================================================== */
+
+.pg-snake {
+    width: 100%;
+    max-width: 860px;
+    margin-inline: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-4);
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.pg-snake__meta {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-lg);
+    background-color: var(--color-background);
+    border: 1px solid var(--color-border);
+    font-size: var(--text-caption);
+    font-weight: var(--weight-semibold);
+    color: var(--color-muted);
+}
+
+.pg-snake__meta-group {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-4);
+}
+
+.pg-snake__stat strong {
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.pg-snake__bonus-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 0.2rem 0.65rem;
+    border-radius: var(--radius-full);
+    background-color: var(--color-secondary-soft);
+    color: var(--color-secondary-text);
+    font-weight: var(--weight-bold);
+    font-variant-numeric: tabular-nums;
+}
+
+.pg-snake__bonus-pill[hidden] {
+    display: none;
+}
+
+.pg-snake__canvas-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 5 / 4;
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    background: #14172b;
+    border: 2px solid rgba(118, 87, 232, 0.35);
+    box-shadow: 0 16px 40px rgba(20, 23, 43, 0.22);
+    touch-action: none;
+}
+
+.pg-snake__canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+}
+
+/* Mobile & Touch D-Pad */
+.pg-snake__dpad {
+    display: none;
+    grid-template-columns: repeat(3, 56px);
+    grid-template-rows: repeat(2, 52px);
+    gap: var(--space-2);
+    justify-content: center;
+    align-items: center;
+    padding-top: var(--space-1);
+    touch-action: manipulation;
+}
+
+.pg-snake__pad-btn {
+    width: 56px;
+    height: 52px;
+    border-radius: var(--radius-md);
+    border: 1.5px solid var(--color-border);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: var(--shadow-sm);
+    touch-action: manipulation;
+    transition: transform var(--transition-fast),
+                background-color var(--transition-fast),
+                border-color var(--transition-fast),
+                color var(--transition-fast);
+}
+
+.pg-snake__pad-btn:active,
+.pg-snake__pad-btn.is-pressed {
+    transform: scale(0.93);
+    background: var(--gradient-purple-violet);
+    border-color: transparent;
+    color: var(--color-surface);
+}
+
+.pg-snake__pad-btn--up {
+    grid-column: 2;
+    grid-row: 1;
+}
+
+.pg-snake__pad-btn--left {
+    grid-column: 1;
+    grid-row: 2;
+}
+
+.pg-snake__pad-btn--down {
+    grid-column: 2;
+    grid-row: 2;
+}
+
+.pg-snake__pad-btn--right {
+    grid-column: 3;
+    grid-row: 2;
+}
+
+@media (max-width: 900px), (hover: none) and (pointer: coarse) {
+    .pg-snake__dpad {
+        display: grid;
+    }
+}
+
+@media (max-width: 480px) {
+    .pg-snake__meta {
+        padding: var(--space-2) var(--space-3);
+    }
+
+    .pg-snake__dpad {
+        grid-template-columns: repeat(3, 62px);
+        grid-template-rows: repeat(2, 54px);
+    }
+
+    .pg-snake__pad-btn {
+        width: 62px;
+        height: 54px;
+    }
+}

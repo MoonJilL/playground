@@ -1,0 +1,35 @@
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+config/local.php
+config/database.local.php
+
+# Dependencies and temporary files
+node_modules/
+vendor/
+.tmp/
+temp/
+tmp/
+cache/
+logs/
+*.log
+
+# Operating system
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors
+.vscode/
+.idea/
+
+# Local database backups
+*.sql.zip
+*.sql.gz
+backup/
+backups/
+
+# Local development
+.phpunit.cache/

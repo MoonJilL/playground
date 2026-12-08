@@ -1,0 +1,594 @@
+/* ==========================================================================
+   Playground Homepage Styles (Phase 3.1)
+   ========================================================================== */
+
+/* 1. Hero Section */
+.hero {
+    position: relative;
+    overflow: hidden;
+    padding-block: var(--space-16) var(--space-20);
+    background-image: var(--gradient-hero-surface);
+}
+
+.hero__orb {
+    position: absolute;
+    border-radius: var(--radius-full);
+    filter: blur(48px);
+    pointer-events: none;
+    z-index: 0;
+}
+
+.hero__orb--primary {
+    width: 340px;
+    height: 340px;
+    top: -90px;
+    right: -60px;
+    background: rgba(118, 87, 232, 0.22);
+}
+
+.hero__orb--accent {
+    width: 260px;
+    height: 260px;
+    bottom: -80px;
+    left: -60px;
+    background: rgba(56, 207, 163, 0.2);
+}
+
+.hero__grid {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 1.1fr 0.9fr;
+    align-items: center;
+    gap: var(--space-12);
+}
+
+.hero__content {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-5);
+}
+
+.hero__desc {
+    max-width: 520px;
+}
+
+.hero__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    padding-top: var(--space-2);
+}
+
+.hero__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-5);
+    padding-top: var(--space-3);
+    font-size: var(--text-body-sm);
+    color: var(--color-muted);
+}
+
+.hero__meta-item {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: var(--weight-medium);
+}
+
+.hero__meta-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-full);
+    background-color: var(--color-accent);
+}
+
+/* Hero Visual Showcase */
+.hero__visual {
+    position: relative;
+    padding: var(--space-5) var(--space-4) var(--space-10);
+}
+
+.hero-showcase {
+    position: relative;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-xl);
+    padding: var(--space-4);
+    box-shadow: var(--shadow-lg);
+}
+
+.hero-showcase__media {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    background: var(--gradient-purple-violet);
+}
+
+.hero-showcase__img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.hero-showcase__overlay {
+    position: absolute;
+    inset: 0;
+    background: var(--gradient-card-overlay);
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: var(--space-5);
+    color: var(--color-surface);
+}
+
+.hero-showcase__kicker {
+    font-size: var(--text-xs);
+    font-weight: var(--weight-bold);
+    letter-spacing: var(--tracking-wide);
+    text-transform: uppercase;
+    color: var(--color-secondary);
+}
+
+.hero-showcase__title {
+    font-size: var(--text-title-md);
+    font-weight: var(--weight-bold);
+    line-height: 1.2;
+}
+
+.hero-showcase__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding-top: var(--space-4);
+}
+
+.hero-showcase__info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.hero-showcase__label {
+    font-size: var(--text-caption);
+    color: var(--color-muted);
+}
+
+.hero-showcase__sub {
+    font-size: var(--text-body-sm);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text);
+}
+
+/* Floating Decorative Badges */
+.hero-float {
+    position: absolute;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-lg);
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    box-shadow: var(--shadow-md);
+}
+
+.hero-float--top {
+    top: -4px;
+    right: -4px;
+}
+
+.hero-float--bottom {
+    bottom: 6px;
+    left: -4px;
+}
+
+.hero-float__icon {
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-md);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.hero-float__icon--secondary {
+    background-color: var(--color-secondary-soft);
+    color: var(--color-secondary-text);
+}
+
+.hero-float__icon--accent {
+    background-color: var(--color-accent-soft);
+    color: var(--color-accent-text);
+}
+
+.hero-float__title {
+    font-size: var(--text-body-sm);
+    font-weight: var(--weight-bold);
+    color: var(--color-text);
+    line-height: 1.2;
+}
+
+.hero-float__sub {
+    font-size: var(--text-xs);
+    color: var(--color-muted);
+}
+
+/* 2. Featured Games Showcase */
+.featured-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-6);
+}
+
+.featured-card {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 0;
+    border-radius: var(--radius-xl);
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    box-shadow: var(--shadow-md);
+}
+
+.featured-card__media {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    background: var(--gradient-purple-blue);
+}
+
+.featured-card__thumb {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform var(--transition-slow);
+}
+
+.featured-card:hover .featured-card__thumb {
+    transform: scale(1.05);
+}
+
+.featured-card__badges {
+    position: absolute;
+    top: var(--space-4);
+    left: var(--space-4);
+    right: var(--space-4);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    z-index: 2;
+}
+
+.featured-card__badges .badge--primary {
+    background-color: rgba(255, 255, 255, 0.94);
+    color: var(--color-primary);
+    box-shadow: var(--shadow-sm);
+}
+
+.featured-card__badges .badge--secondary {
+    background-color: var(--color-secondary);
+    color: var(--color-text);
+    box-shadow: var(--shadow-sm);
+}
+
+.featured-card__body {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-6);
+}
+
+.featured-card__title {
+    font-size: var(--text-title-md);
+    font-weight: var(--weight-bold);
+    color: var(--color-text);
+    line-height: var(--leading-snug);
+}
+
+.featured-card__desc {
+    font-size: var(--text-body);
+    color: var(--color-muted);
+}
+
+.featured-card__controls {
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-md);
+    background-color: var(--color-background);
+    border: 1px solid var(--color-border);
+    font-size: var(--text-caption);
+    color: var(--color-muted);
+}
+
+.featured-card__controls strong {
+    color: var(--color-text);
+}
+
+.featured-card__actions {
+    margin-top: auto;
+    padding-top: var(--space-2);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+/* 3. Popular Games Grid */
+.popular-section {
+    background-color: var(--color-surface);
+    border-block: 1px solid var(--color-border);
+}
+
+.popular-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-6);
+}
+
+/* 4. Categories Grid */
+.categories-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--space-4);
+}
+
+.category-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-5);
+    border-radius: var(--radius-lg);
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    box-shadow: var(--shadow-sm);
+    height: 100%;
+}
+
+.category-card__icon {
+    width: 48px;
+    height: 48px;
+    border-radius: var(--radius-md);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--color-primary-soft);
+    color: var(--color-primary);
+    transition: transform var(--transition-fast);
+}
+
+.category-card:hover .category-card__icon {
+    transform: scale(1.08) rotate(-3deg);
+}
+
+.category-card--arcade .category-card__icon {
+    background-color: var(--color-accent-soft);
+    color: var(--color-accent-text);
+}
+
+.category-card--puzzle .category-card__icon {
+    background-color: var(--color-secondary-soft);
+    color: var(--color-secondary-text);
+}
+
+.category-card--action .category-card__icon {
+    background-color: var(--color-danger-soft);
+    color: var(--color-danger-text);
+}
+
+.category-card--quiz .category-card__icon {
+    background: var(--gradient-purple-blue);
+    color: var(--color-surface);
+}
+
+.category-card__title {
+    font-size: var(--text-card);
+    font-weight: var(--weight-bold);
+    color: var(--color-text);
+}
+
+.category-card__desc {
+    font-size: var(--text-caption);
+    color: var(--color-muted);
+    flex: 1 1 auto;
+}
+
+.category-card__meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: var(--text-caption);
+    font-weight: var(--weight-semibold);
+    color: var(--color-primary);
+    padding-top: var(--space-2);
+}
+
+/* 5. Platform Highlights */
+.highlights-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-5);
+}
+
+.highlight-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-6);
+    border-radius: var(--radius-lg);
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    box-shadow: var(--shadow-sm);
+}
+
+.highlight-card__value {
+    font-size: var(--text-section);
+    font-weight: var(--weight-bold);
+    line-height: 1.1;
+    background: var(--gradient-purple-violet);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.highlight-card__label {
+    font-size: var(--text-body-sm);
+    font-weight: var(--weight-bold);
+    color: var(--color-text);
+}
+
+.highlight-card__desc {
+    font-size: var(--text-caption);
+    color: var(--color-muted);
+}
+
+/* 6. Closing CTA Banner */
+.cta-section {
+    padding-top: 0;
+}
+
+.cta-banner {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--radius-xl);
+    padding: var(--space-12) var(--space-10);
+    background: var(--gradient-purple-violet);
+    color: var(--color-surface);
+    box-shadow: var(--shadow-primary);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+}
+
+.cta-banner::after {
+    content: "";
+    position: absolute;
+    width: 320px;
+    height: 320px;
+    right: -80px;
+    top: -120px;
+    border-radius: var(--radius-full);
+    background: radial-gradient(circle, rgba(255, 181, 71, 0.35) 0%, transparent 70%);
+    pointer-events: none;
+}
+
+.cta-banner__copy {
+    position: relative;
+    z-index: 1;
+    max-width: 580px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.cta-banner__eyebrow {
+    font-size: var(--text-xs);
+    font-weight: var(--weight-bold);
+    letter-spacing: var(--tracking-wide);
+    text-transform: uppercase;
+    color: var(--color-secondary);
+}
+
+.cta-banner__title {
+    font-size: var(--text-section);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-snug);
+}
+
+.cta-banner__desc {
+    color: rgba(255, 255, 255, 0.88);
+}
+
+.cta-banner__actions {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+}
+
+.cta-banner .btn--secondary {
+    background-color: var(--color-surface);
+    color: var(--color-primary);
+    border-color: transparent;
+}
+
+.cta-banner .btn--outline-light {
+    background-color: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.35);
+    color: var(--color-surface);
+}
+
+.cta-banner .btn--outline-light:hover {
+    background-color: rgba(255, 255, 255, 0.24);
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 1100px) {
+    .popular-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .categories-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .highlights-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 960px) {
+    .hero {
+        padding-block: var(--space-12) var(--space-16);
+    }
+
+    .hero__grid {
+        grid-template-columns: 1fr;
+        gap: var(--space-10);
+    }
+
+    .featured-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .hero-float--top {
+        right: var(--space-2);
+    }
+
+    .hero-float--bottom {
+        left: var(--space-2);
+    }
+}
+
+@media (max-width: 640px) {
+    .popular-grid,
+    .categories-grid,
+    .highlights-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .hero__visual {
+        padding: 0;
+    }
+
+    .hero-float {
+        position: static;
+        margin-top: var(--space-3);
+        width: 100%;
+    }
+
+    .cta-banner {
+        padding: var(--space-8) var(--space-6);
+    }
+}

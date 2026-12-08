@@ -1,0 +1,352 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use PDO;
+
+class GameModel
+{
+    private PDO $pdo;
+
+    public function __construct(?PDO $pdo = null)
+    {
+        $this->pdo = $pdo ?? db();
+    }
+
+    /**
+     * Fetch active featured games ordered by sort_order.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getActiveFeatured(int $limit = 2): array
+    {
+        $sql = '
+            SELECT
+                g.id,
+                g.category_id,
+                g.title,
+                g.slug,
+                g.description,
+                g.instructions,
+                g.controls,
+                g.thumbnail,
+                g.game_path,
+                g.is_featured,
+                g.sort_order,
+                c.name AS category_name,
+                c.slug AS category_slug
+            FROM games AS g
+            LEFT JOIN categories AS c ON c.id = g.category_id
+            WHERE g.is_active = 1
+              AND g.is_featured = 1
+            ORDER BY g.sort_order ASC, g.title ASC
+            LIMIT :limit
+        ';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->bindValue(':limit', max(1, $limit), PDO::PARAM_INT);
+        $stmt->execute();
+
+        return $stmt->fetchAll();
+    }
+
+    /**
+     * Fetch active games ordered by recorded play count then sort_order.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getPopularGames(int $limit = 4, bool $excludeFeatured = false): array
+    {
+        $featuredClause = $excludeFeatured ? 'AND g.is_featured = 0' : '';
+
+        $sql = "
+            SELECT
+                g.id,
+                g.category_id,
+                g.title,
+                g.slug,
+                g.description,
+                g.thumbnail,
+                g.game_path,
+                g.is_featured,
+                g.sort_order,
+                c.name AS category_name,
+                c.slug AS category_slug,
+                COUNT(s.id) AS play_count
+            FROM games AS g
+            LEFT JOIN categories AS c ON c.id = g.category_id
+            LEFT JOIN scores AS s ON s.game_id = g.id
+            WHERE g.is_active = 1
+              {$featuredClause}
+            GROUP BY
+                g.id,
+                g.category_id,
+                g.title,
+                g.slug,
+                g.description,
+                g.thumbnail,
+                g.game_path,
+                g.is_featured,
+                g.sort_order,
+                c.name,
+                c.slug
+            ORDER BY play_count DESC, g.sort_order ASC, g.title ASC
+            LIMIT :limit
+        ";
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->bindValue(':limit', max(1, $limit), PDO::PARAM_INT);
+        $stmt->execute();
+
+        return $stmt->fetchAll();
+    }
+
+    /**
+     * Count all active games.
+     */
+    public function countActiveGames(): int
+    {
+        return (int) $this->pdo
+            ->query('SELECT COUNT(*) FROM games WHERE is_active = 1')
+            ->fetchColumn();
+    }
+
+    /**
+     * Fetch active games for the catalog with optional category filter,
+     * title search, and whitelisted sorting.
+     *
+     * Popularity falls back deterministically to sort_order and title when
+     * no score history exists yet in `scores`.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getCatalogGames(?string $categorySlug = null, string $sort = 'popular', string $search = ''): array
+    {
+        $conditions = ['g.is_active = 1'];
+        $params = [];
+
+        if ($categorySlug !== null && $categorySlug !== '') {
+            $conditions[] = 'c.slug = :category_slug';
+            $params[':category_slug'] = $categorySlug;
+        }
+
+        if ($search !== '') {
+            $escapedSearch = strtr($search, ['\\' => '\\\\', '%' => '\\%', '_' => '\\_']);
+            $conditions[] = 'g.title LIKE :search';
+            $params[':search'] = '%' . $escapedSearch . '%';
+        }
+
+        $whereSql = implode(' AND ', $conditions);
+
+        switch ($sort) {
+            case 'newest':
+                $orderSql = 'g.created_at DESC, g.id DESC';
+                break;
+            case 'alpha':
+                $orderSql = 'g.title ASC, g.id ASC';
+                break;
+            case 'popular':
+            default:
+                $orderSql = 'play_count DESC, g.sort_order ASC, g.title ASC';
+                break;
+        }
+
+        $sql = "
+            SELECT
+                g.id,
+                g.category_id,
+                g.title,
+                g.slug,
+                g.description,
+                g.thumbnail,
+                g.game_path,
+                g.is_featured,
+                g.sort_order,
+                g.created_at,
+                c.name AS category_name,
+                c.slug AS category_slug,
+                COUNT(s.id) AS play_count
+            FROM games AS g
+            LEFT JOIN categories AS c ON c.id = g.category_id
+            LEFT JOIN scores AS s ON s.game_id = g.id
+            WHERE {$whereSql}
+            GROUP BY
+                g.id,
+                g.category_id,
+                g.title,
+                g.slug,
+                g.description,
+                g.thumbnail,
+                g.game_path,
+                g.is_featured,
+                g.sort_order,
+                g.created_at,
+                c.name,
+                c.slug
+            ORDER BY {$orderSql}
+        ";
+
+        $stmt = $this->pdo->prepare($sql);
+        foreach ($params as $key => $value) {
+            $stmt->bindValue($key, $value, PDO::PARAM_STR);
+        }
+        $stmt->execute();
+
+        return $stmt->fetchAll();
+    }
+
+    /**
+     * Fetch a single active game by its slug for the public detail page.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getActiveGameBySlug(string $slug): ?array
+    {
+        $sql = '
+            SELECT
+                g.id,
+                g.category_id,
+                g.title,
+                g.slug,
+                g.description,
+                g.instructions,
+                g.controls,
+                g.thumbnail,
+                g.game_path,
+                g.is_featured,
+                g.sort_order,
+                g.created_at,
+                g.updated_at,
+                c.name AS category_name,
+                c.slug AS category_slug
+            FROM games AS g
+            LEFT JOIN categories AS c ON c.id = g.category_id
+            WHERE g.slug = :slug
+              AND g.is_active = 1
+            LIMIT 1
+        ';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->bindValue(':slug', $slug, PDO::PARAM_STR);
+        $stmt->execute();
+
+        $game = $stmt->fetch();
+
+        return $game === false ? null : $game;
+    }
+
+    /**
+     * Fetch factual score statistics for a single game.
+     *
+     * @return array{total_plays: int, high_score: int|null, total_players: int}
+     */
+    public function getGameStats(int $gameId): array
+    {
+        $sql = '
+            SELECT
+                COUNT(*) AS total_plays,
+                MAX(s.score) AS high_score,
+                COUNT(DISTINCT s.player_id) AS total_players
+            FROM scores AS s
+            WHERE s.game_id = :game_id
+        ';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->bindValue(':game_id', $gameId, PDO::PARAM_INT);
+        $stmt->execute();
+
+        $row = $stmt->fetch();
+        $row = is_array($row) ? $row : [];
+
+        return [
+            'total_plays' => (int) ($row['total_plays'] ?? 0),
+            'high_score' => isset($row['high_score']) ? (int) $row['high_score'] : null,
+            'total_players' => (int) ($row['total_players'] ?? 0),
+        ];
+    }
+
+    /**
+     * Fetch other active games from the same category.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getRelatedGames(int $gameId, ?int $categoryId, int $limit = 3): array
+    {
+        if ($categoryId === null || $categoryId <= 0) {
+            return [];
+        }
+
+        $sql = '
+            SELECT
+                g.id,
+                g.category_id,
+                g.title,
+                g.slug,
+                g.description,
+                g.thumbnail,
+                g.sort_order,
+                c.name AS category_name,
+                c.slug AS category_slug,
+                COUNT(s.id) AS play_count
+            FROM games AS g
+            LEFT JOIN categories AS c ON c.id = g.category_id
+            LEFT JOIN scores AS s ON s.game_id = g.id
+            WHERE g.is_active = 1
+              AND g.category_id = :category_id
+              AND g.id <> :game_id
+            GROUP BY
+                g.id,
+                g.category_id,
+                g.title,
+                g.slug,
+                g.description,
+                g.thumbnail,
+                g.sort_order,
+                c.name,
+                c.slug
+            ORDER BY play_count DESC, g.sort_order ASC, g.title ASC
+            LIMIT :limit
+        ';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->bindValue(':category_id', $categoryId, PDO::PARAM_INT);
+        $stmt->bindValue(':game_id', $gameId, PDO::PARAM_INT);
+        $stmt->bindValue(':limit', max(1, min(6, $limit)), PDO::PARAM_INT);
+        $stmt->execute();
+
+        return $stmt->fetchAll();
+    }
+
+    /**
+     * Fetch factual platform counts from the database.
+     *
+     * @return array{active_games: int, total_categories: int, total_plays: int, total_players: int}
+     */
+    public function getPlatformStats(): array
+    {
+        $activeGames = (int) $this->pdo
+            ->query('SELECT COUNT(*) FROM games WHERE is_active = 1')
+            ->fetchColumn();
+
+        $totalCategories = (int) $this->pdo
+            ->query('SELECT COUNT(*) FROM categories')
+            ->fetchColumn();
+
+        $totalPlays = (int) $this->pdo
+            ->query('SELECT COUNT(*) FROM scores AS s INNER JOIN games AS g ON g.id = s.game_id WHERE g.is_active = 1')
+            ->fetchColumn();
+
+        $totalPlayers = (int) $this->pdo
+            ->query('SELECT COUNT(*) FROM players')
+            ->fetchColumn();
+
+        return [
+            'active_games' => $activeGames,
+            'total_categories' => $totalCategories,
+            'total_plays' => $totalPlays,
+            'total_players' => $totalPlayers,
+        ];
+    }
+}
