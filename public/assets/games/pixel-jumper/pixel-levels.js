@@ -253,11 +253,16 @@ function buildCollectibles(stage) {
             y: y - 24,
             type: index % 3 === 2 ? 'gem' : 'coin',
         });
-
-        if (index === 6 || index === 13 || index === 18) {
-            hearts.push({ x: Math.round(x + w / 2), y: y - 42 });
-        }
     });
+
+    // Heart pickups are rare: on average one every 3-4 stages, never more
+    // than one per stage, and the spot varies between runs and stages.
+    const HEART_DROP_CHANCE = 0.3;
+    const heartSpots = stage.platforms.filter((platform, index) => index > 1 && platform.w >= 80);
+    if (heartSpots.length > 0 && Math.random() < HEART_DROP_CHANCE) {
+        const spot = heartSpots[Math.floor(Math.random() * heartSpots.length)];
+        hearts.push({ x: Math.round(spot.x + spot.w / 2), y: spot.y - 42 });
+    }
 
     stage.grounds.forEach((ground, index) => {
         const { x, w } = ground;

@@ -13,7 +13,6 @@ import { createPixelTextures, createStageSky } from './pixel-textures.js';
 const VIEW_WIDTH = 960;
 const VIEW_HEIGHT = 600;
 const MAX_HEALTH = 3;
-const MAX_LIVES = 3;
 const PLAYER_SPEED = 300;
 const PLAYER_SCALE = 1.5;
 const PLAYER_FOOT_OFFSET = 16 * PLAYER_SCALE;
@@ -31,7 +30,6 @@ const FALL_Y = VIEW_HEIGHT + 70;
 
 const HEART_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21.2 9.6 19C5 14.8 2 12.1 2 8.6 2 5.8 4.2 3.6 7 3.6c1.9 0 3.7 1 4.9 2.6C13.1 4.6 14.9 3.6 16.8 3.6c2.8 0 5 2.2 5 5 0 3.5-3 6.2-7.6 10.4L12 21.2Z"/></svg>';
 const COIN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg>';
-const LIFE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.4 19 6v5.6c0 4.6-3 7.9-7 9-4-1.1-7-4.4-7-9V6l7-2.6Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="m8.8 12 2.2 2.2 4.4-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const ARROW_SVG = {
     left: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5 8 12l7 7"/></svg>',
     right: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 5 7 7-7 7"/></svg>',
@@ -54,9 +52,6 @@ function buildPixelDom(host) {
                     <div class="pg-pixel__hud-row">
                         <div class="pg-pixel__hud-group">
                             <div class="pg-pixel__hearts" data-pixel-hearts role="img" aria-label="Health ${MAX_HEALTH} of ${MAX_HEALTH}"></div>
-                            <span class="pg-pixel__chip" data-pixel-lives-chip aria-label="Lives remaining">
-                                ${LIFE_SVG}<span>×<b data-pixel-lives>${MAX_LIVES}</b></span>
-                            </span>
                             <span class="pg-pixel__chip pg-pixel__chip--coin" aria-label="Collectibles">
                                 ${COIN_SVG}<b data-pixel-coins>0</b>
                             </span>
@@ -108,8 +103,6 @@ function buildPixelDom(host) {
         root: host.querySelector('[data-pixel-root]'),
         frame: host.querySelector('[data-pixel-frame]'),
         hearts: host.querySelector('[data-pixel-hearts]'),
-        livesChip: host.querySelector('[data-pixel-lives-chip]'),
-        lives: host.querySelector('[data-pixel-lives]'),
         coins: host.querySelector('[data-pixel-coins]'),
         combo: host.querySelector('[data-pixel-combo]'),
         comboPill: host.querySelector('[data-pixel-combo-chip]'),
@@ -150,7 +143,6 @@ class PixelHud {
         this.buildHearts();
         this.bindControls();
         this.setHealth(MAX_HEALTH);
-        this.setLives(MAX_LIVES);
         this.setCoins(0);
         this.setCombo(0);
         this.setProgress(0);
@@ -180,13 +172,6 @@ class PixelHud {
         });
         this.dom.hearts.setAttribute('aria-label', `Health ${safeHealth} of ${MAX_HEALTH}`);
         this.dom.hearts.classList.toggle('is-critical', safeHealth === 1);
-    }
-
-    setLives(lives) {
-        const safeLives = clamp(Math.floor(lives), 0, MAX_LIVES);
-        this.dom.lives.textContent = String(safeLives);
-        this.dom.livesChip.classList.toggle('is-low', safeLives <= 1);
-        this.dom.livesChip.setAttribute('aria-label', `${safeLives} ${safeLives === 1 ? 'life' : 'lives'} remaining`);
     }
 
     setCoins(coins) {
@@ -390,7 +375,6 @@ function createPixelSceneClass(deps) {
             this.coins = 0;
             this.gems = 0;
             this.health = MAX_HEALTH;
-            this.lives = MAX_LIVES;
             this.combo = 0;
             this.comboExpiresAt = 0;
             this.runVictory = false;
@@ -668,7 +652,6 @@ function createPixelSceneClass(deps) {
             this.cameras.main.centerOn(this.respawnPoint.x, this.respawnPoint.y);
 
             hud.setHealth(this.health);
-            hud.setLives(this.lives);
             hud.setCoins(this.coins);
             hud.setCombo(0);
             hud.setStage(stageIndex, PIXEL_STAGE_COUNT, stage.name);
@@ -1075,7 +1058,6 @@ function createPixelSceneClass(deps) {
             this.coins = 0;
             this.gems = 0;
             this.health = MAX_HEALTH;
-            this.lives = MAX_LIVES;
             this.combo = 0;
             this.comboExpiresAt = 0;
             this.invulnUntil = 0;
@@ -1087,7 +1069,6 @@ function createPixelSceneClass(deps) {
             this.startedAt = this.time.now;
 
             hud.setHealth(this.health);
-            hud.setLives(this.lives);
             hud.setCoins(0);
             hud.setCombo(0);
             this.buildStage(1, { announce: false });
@@ -1622,7 +1603,7 @@ function createPixelSceneClass(deps) {
             }
 
             if (this.health <= 0) {
-                this.loseLife(source);
+                this.finishGameOver();
                 return;
             }
 
@@ -1632,31 +1613,6 @@ function createPixelSceneClass(deps) {
             this.player.body.setVelocity(knockback * 230, -320);
             this.player.setTint(0xffb3c4);
             this.player.play('pj-hurt', true);
-        }
-
-        loseLife(source = 'hazard') {
-            this.lives = Math.max(0, this.lives - 1);
-            hud.setLives(this.lives);
-            this.combo = 0;
-            hud.setCombo(0);
-
-            if (this.lives <= 0) {
-                this.health = 0;
-                hud.setHealth(0);
-                this.finishGameOver();
-                return;
-            }
-
-            this.health = MAX_HEALTH;
-            hud.setHealth(this.health);
-            hud.showBanner('Life lost', `${this.lives} ${this.lives === 1 ? 'life' : 'lives'} remaining`, 1700);
-            this.respawnPlayer();
-            this.invulnUntil = this.time.now + 1600;
-            audio.playFall();
-            hud.showToast(
-                source === 'fall' ? 'Watch the gaps — respawning at the last checkpoint.' : 'Respawned at the last checkpoint.',
-                2200
-            );
         }
 
         handleFall() {
@@ -1672,7 +1628,7 @@ function createPixelSceneClass(deps) {
             hud.setCombo(0);
 
             if (this.health <= 0) {
-                this.loseLife('fall');
+                this.finishGameOver();
                 return;
             }
 
@@ -1739,7 +1695,6 @@ function createPixelSceneClass(deps) {
 
             this.transitionEvent = this.time.delayedCall(1500, () => {
                 this.transitionEvent = null;
-                this.health = Math.min(MAX_HEALTH, this.health + 1);
                 this.buildStage(this.stageIndex + 1, { announce: false });
                 this.mode = 'playing';
                 hud.setPlaying(true);
@@ -1781,7 +1736,7 @@ function createPixelSceneClass(deps) {
             this.mode = 'gameover';
             hud.setPlaying(false);
             hud.setObjective('Run over — restart to try again', 'danger');
-            hud.showBanner('Run over', 'No lives remaining', 1900);
+            hud.showBanner('Run over', 'No hearts remaining', 1900);
             audio.playGameOver();
             this.player.body.setVelocity(0, 0);
             this.player.body.setAllowGravity(false);
@@ -1814,7 +1769,6 @@ function createPixelSceneClass(deps) {
                 meta: {
                     stage: this.stageIndex,
                     coins: this.coins,
-                    lives: this.lives,
                     victory: Boolean(this.runVictory),
                 },
             };
@@ -1831,7 +1785,6 @@ function createPixelSceneClass(deps) {
                 stageName: this.stage ? this.stage.name : '',
                 score: this.score,
                 health: this.health,
-                lives: this.lives,
                 coins: this.coins,
                 gems: this.gems,
                 combo: this.combo,
@@ -1871,12 +1824,6 @@ function createPixelSceneClass(deps) {
             this.health = clamp(Math.floor(Number(value) || 0), 0, MAX_HEALTH);
             hud.setHealth(this.health);
             return this.health;
-        }
-
-        debugSetLives(value) {
-            this.lives = clamp(Math.floor(Number(value) || 0), 0, MAX_LIVES);
-            hud.setLives(this.lives);
-            return this.lives;
         }
 
         debugDamage(amount = 1) {
@@ -1991,7 +1938,6 @@ export function mountGame(host, bridge, context = {}) {
             snapshot: () => scene.debugSnapshot(),
             teleport: (x, y) => scene.debugTeleport(x, y),
             setHealth: (value) => scene.debugSetHealth(value),
-            setLives: (value) => scene.debugSetLives(value),
             damage: (amount) => scene.debugDamage(amount),
             addScore: (points) => scene.debugAddScore(points),
             setScore: (points) => scene.debugSetScore(points),
