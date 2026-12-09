@@ -1,6 +1,7 @@
 import {
     GEM_GRID_SIZE,
     GEM_LEVEL_COUNT,
+    GEM_MAX_LEVEL_SECONDS,
     GEM_TYPES,
     getGemLevel,
 } from './gem-levels.js';
@@ -68,13 +69,17 @@ export function mountGame(host, bridge, context = {}) {
                 </div>
 
                 <div class="pg-gem__counters">
+                    <div class="pg-gem__stat pg-gem__stat--time" data-gem-time-box>
+                        <span class="pg-gem__stat-label">Time</span>
+                        <strong class="pg-gem__stat-val" data-gem-time>1:30</strong>
+                    </div>
                     <div class="pg-gem__stat pg-gem__stat--moves" data-gem-moves-box>
                         <span class="pg-gem__stat-label">Moves</span>
-                        <strong class="pg-gem__stat-val" data-gem-moves>25</strong>
+                        <strong class="pg-gem__stat-val" data-gem-moves>45</strong>
                     </div>
                     <div class="pg-gem__stat pg-gem__stat--target">
                         <span class="pg-gem__stat-label">Level Goal</span>
-                        <strong class="pg-gem__stat-val" data-gem-goal>0 / 800</strong>
+                        <strong class="pg-gem__stat-val" data-gem-goal>0 / 700</strong>
                     </div>
                 </div>
             </div>
@@ -110,7 +115,7 @@ export function mountGame(host, bridge, context = {}) {
                                 <strong data-gem-modal-lscore>0</strong>
                             </div>
                             <div class="pg-gem__modal-stat">
-                                <span>Move Bonus</span>
+                                <span>Bonus</span>
                                 <strong data-gem-modal-mbonus>+0</strong>
                             </div>
                             <div class="pg-gem__modal-stat">
@@ -132,7 +137,7 @@ export function mountGame(host, bridge, context = {}) {
                         <p class="pg-gem__modal-sub">Every puzzle goal cleared. Submitting your final score...</p>
                         <div class="pg-gem__modal-stats">
                             <div class="pg-gem__modal-stat">
-                                <span>Move &amp; Victory Bonus</span>
+                                <span>Bonus</span>
                                 <strong data-gem-victory-bonus>+0</strong>
                             </div>
                             <div class="pg-gem__modal-stat">
@@ -182,6 +187,8 @@ export function mountGame(host, bridge, context = {}) {
         frame: root.querySelector('[data-gem-frame]'),
         levelNum: root.querySelector('[data-gem-level-num]'),
         levelName: root.querySelector('[data-gem-level-name]'),
+        timeBox: root.querySelector('[data-gem-time-box]'),
+        time: root.querySelector('[data-gem-time]'),
         movesBox: root.querySelector('[data-gem-moves-box]'),
         moves: root.querySelector('[data-gem-moves]'),
         goal: root.querySelector('[data-gem-goal]'),
@@ -214,18 +221,29 @@ export function mountGame(host, bridge, context = {}) {
         restartAskBtn: root.querySelector('[data-gem-restart-ask]'),
     };
 
-    // Build 64 static background slots once
-    for (let r = 0; r < GEM_GRID_SIZE; r += 1) {
-        for (let c = 0; c < GEM_GRID_SIZE; c += 1) {
-            const slot = document.createElement('div');
-            slot.className = 'pg-gem__slot';
-            if ((r + c) % 2 === 1) {
-                slot.classList.add('is-alt');
+    // Build the static background slots for the active level's board size
+    function buildSlots(rows, cols) {
+        el.slots.innerHTML = '';
+        for (let r = 0; r < rows; r += 1) {
+            for (let c = 0; c < cols; c += 1) {
+                const slot = document.createElement('div');
+                slot.className = 'pg-gem__slot';
+                if ((r + c) % 2 === 1) {
+                    slot.classList.add('is-alt');
+                }
+                slot.dataset.r = String(r);
+                slot.dataset.c = String(c);
+                el.slots.append(slot);
             }
-            slot.dataset.r = String(r);
-            slot.dataset.c = String(c);
-            el.slots.append(slot);
         }
+    }
+
+    function boardRows() {
+        return state.grid.length;
+    }
+
+    function boardCols() {
+        return state.grid[0]?.length ?? GEM_GRID_SIZE;
     }
 
     const effects = new GemEffects(el.fx, el.board, reducedMotion);
@@ -239,13 +257,19 @@ export function mountGame(host, bridge, context = {}) {
         level: getGemLevel(1),
         totalScore: 0,
         levelScore: 0,
-        movesLeft: 25,
+        bonusScore: 0,
+        movesLeft: 45,
+        timeLeftMs: 90000,
+        timerRafId: null,
+        timerLastTs: 0,
+        timeUpHandled: false,
+        targetReached: false,
         combo: 0,
         maxCascadeInRun: 1,
-        grid: createBoard(GEM_GRID_SIZE, 6),
+        grid: createBoard(getGemLevel(1).rows, getGemLevel(1).gemCount, Math.random, getGemLevel(1).cols),
         pieceEls: new Map(), // uid -> HTMLElement
         selected: null, // { r, c } | null
-        cursor: { r: 3, c: 3 },
+        cursor: { r: 2, c: 3 },
         cursorVisible: false,
         hintCells: [],
         hintTimer: null,
@@ -310,6 +334,64 @@ export function mountGame(host, bridge, context = {}) {
             window.clearTimeout(state.victoryAutoTimer);
             state.victoryAutoTimer = null;
         }
+        stopLevelClock();
+    }
+
+    // ------------------------------------------------------------------
+    // Level clock: a single rAF-driven countdown. It only accumulates while
+    // the game is actively being played (playing/resolving), freezes on
+    // pause, and is cancelled on level end/restart/destroy. runId guards
+    // against overlapping clocks after restart or rapid level changes.
+    // ------------------------------------------------------------------
+    function stopLevelClock() {
+        if (state.timerRafId !== null) {
+            window.cancelAnimationFrame(state.timerRafId);
+            state.timerRafId = null;
+        }
+        state.timerLastTs = 0;
+    }
+
+    function levelClockStep(ts) {
+        state.timerRafId = null;
+        if (state.destroyed) {
+            return;
+        }
+        if (state.mode !== 'playing' && state.mode !== 'resolving') {
+            // Paused, level-complete, victory, game-over: clock is frozen.
+            return;
+        }
+        const dt = Math.min(250, Math.max(0, ts - (state.timerLastTs || ts)));
+        state.timerLastTs = ts;
+        state.timeLeftMs = Math.max(0, state.timeLeftMs - dt);
+        syncHud();
+
+        if (state.timeLeftMs <= 0) {
+            stopLevelClock();
+            // If the cascade is still resolving, the resolution loop will
+            // detect the expired clock and finish the level cleanly instead.
+            if (state.mode === 'playing' && !state.timeUpHandled) {
+                state.timeUpHandled = true;
+                handleTimeUp(state.runId);
+            }
+            return;
+        }
+        state.timerRafId = window.requestAnimationFrame(levelClockStep);
+    }
+
+    function startLevelClock(runId) {
+        stopLevelClock();
+        if (!isRunActive(runId)) {
+            return;
+        }
+        state.timerLastTs = 0;
+        state.timerRafId = window.requestAnimationFrame(levelClockStep);
+    }
+
+    function formatClock(ms) {
+        const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
+        const minutes = Math.floor(totalSeconds / 60);
+        const seconds = totalSeconds % 60;
+        return `${minutes}:${String(seconds).padStart(2, '0')}`;
     }
 
     function showBanner(text, tone = 'info', durationMs = 1500) {
@@ -387,6 +469,10 @@ export function mountGame(host, bridge, context = {}) {
         el.levelName.textContent = lvl.name;
         root.style.setProperty('--gem-accent', lvl.accent);
 
+        el.time.textContent = formatClock(state.timeLeftMs);
+        el.timeBox.classList.toggle('is-low', state.timeLeftMs <= 10000 && state.timeLeftMs > 0);
+        el.timeBox.classList.toggle('is-zero', state.timeLeftMs <= 0);
+
         el.moves.textContent = String(state.movesLeft);
         el.movesBox.classList.toggle('is-low', state.movesLeft <= 5 && state.movesLeft > 0);
         el.movesBox.classList.toggle('is-zero', state.movesLeft <= 0);
@@ -421,8 +507,8 @@ export function mountGame(host, bridge, context = {}) {
     }
 
     function updateSelectionVisuals() {
-        for (let r = 0; r < GEM_GRID_SIZE; r += 1) {
-            for (let c = 0; c < GEM_GRID_SIZE; c += 1) {
+        for (let r = 0; r < boardRows(); r += 1) {
+            for (let c = 0; c < boardCols(); c += 1) {
                 const cell = state.grid[r][c];
                 if (!cell) {
                     continue;
@@ -483,8 +569,8 @@ export function mountGame(host, bridge, context = {}) {
         el.pieces.innerHTML = '';
         state.pieceEls.clear();
 
-        for (let r = 0; r < GEM_GRID_SIZE; r += 1) {
-            for (let c = 0; c < GEM_GRID_SIZE; c += 1) {
+        for (let r = 0; r < boardRows(); r += 1) {
+            for (let c = 0; c < boardCols(); c += 1) {
                 const cell = state.grid[r][c];
                 if (!cell) {
                     continue;
@@ -500,8 +586,8 @@ export function mountGame(host, bridge, context = {}) {
     function syncGridPositions() {
         const activeUids = new Set();
 
-        for (let r = 0; r < GEM_GRID_SIZE; r += 1) {
-            for (let c = 0; c < GEM_GRID_SIZE; c += 1) {
+        for (let r = 0; r < boardRows(); r += 1) {
+            for (let c = 0; c < boardCols(); c += 1) {
                 const cell = state.grid[r][c];
                 if (!cell) {
                     continue;
@@ -548,11 +634,29 @@ export function mountGame(host, bridge, context = {}) {
             state.pendingVictoryData = null;
         }
         state.levelScore = 0;
+        state.bonusScore = 0;
         state.movesLeft = state.level.moves;
+        state.timeLeftMs = Math.min(
+            GEM_MAX_LEVEL_SECONDS,
+            Math.max(1, Math.floor(Number(state.level.timeSeconds) || 90))
+        ) * 1000;
+        state.timeUpHandled = false;
+        state.targetReached = false;
         state.combo = 0;
         state.selected = null;
-        state.cursor = { r: 3, c: 3 };
-        state.grid = createBoard(GEM_GRID_SIZE, state.level.gemCount);
+        state.cursor = {
+            r: Math.floor(state.level.rows / 2),
+            c: Math.floor(state.level.cols / 2),
+        };
+        state.grid = createBoard(state.level.rows, state.level.gemCount, Math.random, state.level.cols);
+
+        // Board dimensions drive the CSS grid, cell sizing, and effects.
+        root.style.setProperty('--gem-rows', String(state.level.rows));
+        root.style.setProperty('--gem-cols', String(state.level.cols));
+        root.style.setProperty('--gem-aspect', `${state.level.cols} / ${state.level.rows}`);
+        el.board.setAttribute('aria-label', `${state.level.rows} by ${state.level.cols} Gem Match board`);
+        effects.setGridSize(state.level.rows, state.level.cols);
+        buildSlots(state.level.rows, state.level.cols);
 
         renderGridFull();
         syncHud();
@@ -569,7 +673,7 @@ export function mountGame(host, bridge, context = {}) {
         if (state.mode !== 'playing') {
             return false;
         }
-        if (!inBounds(posA.r, posA.c) || !inBounds(posB.r, posB.c)) {
+        if (!inBounds(posA.r, posA.c, boardRows(), boardCols()) || !inBounds(posB.r, posB.c, boardRows(), boardCols())) {
             return false;
         }
         if (!areAdjacent(posA, posB)) {
@@ -636,6 +740,13 @@ export function mountGame(host, bridge, context = {}) {
             }
 
             if (state.mode === 'resolving') {
+                // Timer may have expired during the bounce: resolve it now,
+                // otherwise the clock would stay stopped at 0:00.
+                if (state.timeLeftMs <= 0 && !state.timeUpHandled) {
+                    state.timeUpHandled = true;
+                    handleTimeUp(runId);
+                    return false;
+                }
                 state.mode = 'playing';
                 syncHud();
                 updateSelectionVisuals();
@@ -684,6 +795,11 @@ export function mountGame(host, bridge, context = {}) {
 
             state.levelScore += stepScore.points;
             state.totalScore += stepScore.points;
+            // Points earned after the target was already reached count as
+            // bonus score for the level summary.
+            if (state.targetReached) {
+                state.bonusScore += stepScore.points;
+            }
             bridge.emit('scoreUpdated', { score: state.totalScore });
 
             // Visual match feedback
@@ -772,13 +888,22 @@ export function mountGame(host, bridge, context = {}) {
 
         state.combo = 0;
 
-        // Check level win condition BEFORE deadlock/out-of-moves
-        if (state.levelScore >= state.level.targetScore) {
-            handleLevelCleared(runId);
+        // The clock expired while the cascade was resolving: end the level.
+        if (state.timeLeftMs <= 0 && !state.timeUpHandled) {
+            state.timeUpHandled = true;
+            handleTimeUp(runId);
             return;
         }
 
-        // Check out of moves
+        // Target reached: mark it, but keep playing until the clock runs out.
+        // Extra points from now on are recorded as bonus score.
+        if (!state.targetReached && state.levelScore >= state.level.targetScore) {
+            state.targetReached = true;
+            showBanner('Target reached — keep matching for bonus points!', 'accent', 2000);
+        }
+
+        // Out of moves ends the level early: success when the target is
+        // already met, failure otherwise.
         if (state.movesLeft <= 0) {
             handleOutOfMoves(runId);
             return;
@@ -822,21 +947,22 @@ export function mountGame(host, bridge, context = {}) {
         }
         clearTimers();
         const moveBonus = state.movesLeft * state.level.moveBonus;
+        const totalBonus = moveBonus + state.bonusScore;
 
         if (state.levelIndex >= GEM_LEVEL_COUNT) {
             const victoryBonus = 500;
-            const totalBonus = moveBonus + victoryBonus;
-            state.totalScore += totalBonus;
-            state.levelScore += totalBonus;
+            const grandBonus = totalBonus + victoryBonus;
+            state.totalScore += grandBonus;
+            state.levelScore += grandBonus;
             state.victoryAchieved = true;
             state.mode = 'victory';
 
             bridge.emit('scoreUpdated', { score: state.totalScore });
             syncHud();
             audio.playVictory();
-            showBanner('All 5 Levels Cleared!', 'accent', 2200);
+            showBanner(`All ${GEM_LEVEL_COUNT} Levels Cleared!`, 'accent', 2200);
 
-            el.victoryBonus.textContent = `+${formatNum(totalBonus)}`;
+            el.victoryBonus.textContent = `+${formatNum(grandBonus)}`;
             el.victoryTotal.textContent = formatNum(state.totalScore);
             el.victoryModal.hidden = false;
 
@@ -852,24 +978,52 @@ export function mountGame(host, bridge, context = {}) {
             return;
         }
 
-        state.totalScore += moveBonus;
+        state.totalScore += totalBonus;
         state.mode = 'levelComplete';
         bridge.emit('scoreUpdated', { score: state.totalScore });
         syncHud();
         audio.playLevelComplete();
 
         el.modalTitle.textContent = `${state.level.name} Cleared!`;
-        el.modalSub.textContent = state.movesLeft > 0
-            ? `${state.movesLeft} moves remaining earned +${formatNum(moveBonus)} bonus points.`
-            : 'Target reached right on the final move!';
+        el.modalSub.textContent = state.timeLeftMs <= 0
+            ? `Target met — ${formatNum(state.bonusScore)} bonus points banked after the goal, plus moves left.`
+            : `Out of moves with the target met — ${formatNum(state.bonusScore)} bonus points banked.`;
         el.modalLScore.textContent = formatNum(state.levelScore);
-        el.modalMBonus.textContent = `+${formatNum(moveBonus)}`;
+        el.modalMBonus.textContent = `+${formatNum(totalBonus)}`;
         el.modalTScore.textContent = formatNum(state.totalScore);
         el.levelModal.hidden = false;
         el.nextLevelBtn.focus();
     }
 
+    function handleTimeUp(runId) {
+        if (!isRunActive(runId)) {
+            return;
+        }
+        // Timer ran out with the target already reached: level cleared,
+        // bonus score (post-target points + remaining move bonus) awarded.
+        if (state.targetReached) {
+            handleLevelCleared(runId);
+            return;
+        }
+        // Timer ran out before the target: level failed with no completion
+        // bonus, using the existing game-over flow.
+        finishFailedLevel(runId, "Time's Up!");
+    }
+
     async function handleOutOfMoves(runId) {
+        if (!isRunActive(runId)) {
+            return;
+        }
+        // Moves exhausted after the target was reached: show the level
+        // result instead of failing the run.
+        if (state.targetReached) {
+            handleLevelCleared(runId);
+            return;
+        }
+        finishFailedLevel(runId, 'Out of Moves!');
+    }
+
+    async function finishFailedLevel(runId, label) {
         if (!isRunActive(runId)) {
             return;
         }
@@ -877,7 +1031,7 @@ export function mountGame(host, bridge, context = {}) {
         state.mode = 'gameover';
         syncHud();
         audio.playGameOver();
-        showBanner('Out of Moves!', 'danger', 1600);
+        showBanner(label, 'danger', 1600);
 
         const waited = await waitGameMs(reducedMotion ? 450 : 950, runId);
         if (!waited) {
@@ -917,7 +1071,7 @@ export function mountGame(host, bridge, context = {}) {
         }
         const r = Number(node.dataset.r);
         const c = Number(node.dataset.c);
-        if (!inBounds(r, c)) {
+        if (!inBounds(r, c, boardRows(), boardCols())) {
             return null;
         }
         return { r, c };
@@ -1005,7 +1159,7 @@ export function mountGame(host, bridge, context = {}) {
         const from = state.drag.pos;
         state.drag = null;
 
-        if (inBounds(targetR, targetC)) {
+        if (inBounds(targetR, targetC, boardRows(), boardCols())) {
             attemptSwap(from, { r: targetR, c: targetC });
         }
     };
@@ -1071,15 +1225,15 @@ export function mountGame(host, bridge, context = {}) {
             audio.unlock();
             const [dr, dc] = dirMap[event.key];
             state.cursorVisible = true;
-            const nextR = clamp(state.cursor.r + dr, 0, GEM_GRID_SIZE - 1);
-            const nextC = clamp(state.cursor.c + dc, 0, GEM_GRID_SIZE - 1);
+            const nextR = clamp(state.cursor.r + dr, 0, boardRows() - 1);
+            const nextC = clamp(state.cursor.c + dc, 0, boardCols() - 1);
 
             if (state.selected) {
                 const targetPos = {
                     r: state.selected.r + dr,
                     c: state.selected.c + dc,
                 };
-                if (inBounds(targetPos.r, targetPos.c)) {
+                if (inBounds(targetPos.r, targetPos.c, boardRows(), boardCols())) {
                     state.cursor = targetPos;
                     attemptSwap(state.selected, targetPos);
                     return;
@@ -1122,6 +1276,7 @@ export function mountGame(host, bridge, context = {}) {
         loadLevel(state.levelIndex + 1, { resetTotal: false });
         state.mode = 'playing';
         syncHud();
+        startLevelClock(state.runId);
         scheduleAutoHint();
     };
 
@@ -1183,8 +1338,13 @@ export function mountGame(host, bridge, context = {}) {
                 mode: state.mode,
                 level: state.levelIndex,
                 levelName: state.level.name,
+                rows: boardRows(),
+                cols: boardCols(),
                 levelScore: state.levelScore,
                 targetScore: state.level.targetScore,
+                targetReached: state.targetReached,
+                bonusScore: state.bonusScore,
+                timeLeftMs: Math.round(state.timeLeftMs),
                 totalScore: state.totalScore,
                 movesLeft: state.movesLeft,
                 combo: state.combo,
@@ -1214,8 +1374,8 @@ export function mountGame(host, bridge, context = {}) {
                 return { levelScore: state.levelScore, totalScore: state.totalScore };
             },
             forceGrid: (typeRows, specialRows = null) => {
-                for (let r = 0; r < GEM_GRID_SIZE; r += 1) {
-                    for (let c = 0; c < GEM_GRID_SIZE; c += 1) {
+                for (let r = 0; r < boardRows(); r += 1) {
+                    for (let c = 0; c < boardCols(); c += 1) {
                         const t = typeRows[r][c];
                         const sp = specialRows ? specialRows[r][c] : SPECIAL_NONE;
                         state.grid[r][c] = createGemCell(t, sp, 0);
@@ -1243,6 +1403,8 @@ export function mountGame(host, bridge, context = {}) {
                 const needed = Math.max(0, state.level.targetScore - state.levelScore);
                 state.levelScore += needed;
                 state.totalScore += needed;
+                state.bonusScore += needed;
+                state.targetReached = true;
                 bridge.emit('scoreUpdated', { score: state.totalScore });
                 handleLevelCleared(state.runId);
                 return true;
@@ -1259,6 +1421,7 @@ export function mountGame(host, bridge, context = {}) {
         loadLevel(1, { resetTotal: true });
         state.mode = 'playing';
         syncHud();
+        startLevelClock(state.runId);
         scheduleAutoHint();
     }
 
@@ -1284,7 +1447,8 @@ export function mountGame(host, bridge, context = {}) {
             state.mode = state.modeBeforePause || 'playing';
             syncHud();
             updateSelectionVisuals();
-            if (state.mode === 'playing') {
+            if (state.mode === 'playing' || state.mode === 'resolving') {
+                startLevelClock(state.runId);
                 scheduleAutoHint();
             }
         },

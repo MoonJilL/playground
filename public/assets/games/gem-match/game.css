@@ -66,7 +66,9 @@
 
 .pg-gem__counters {
     display: flex;
+    flex-wrap: wrap;
     align-items: stretch;
+    justify-content: flex-end;
     gap: var(--space-2);
 }
 
@@ -117,6 +119,25 @@
     color: #be123c;
 }
 
+/* Level timer urgency states */
+.pg-gem__stat--time.is-low {
+    border-color: rgba(255, 181, 71, 0.7);
+    background-color: #fff9ec;
+}
+
+.pg-gem__stat--time.is-low .pg-gem__stat-val {
+    color: #b45309;
+}
+
+.pg-gem__stat--time.is-zero {
+    border-color: rgba(244, 63, 94, 0.55);
+    background-color: #fff1f2;
+}
+
+.pg-gem__stat--time.is-zero .pg-gem__stat-val {
+    color: #be123c;
+}
+
 /* Progress bar + Cascade badge */
 .pg-gem__progress-row {
     display: flex;
@@ -163,7 +184,8 @@
 .pg-gem__board-shell {
     position: relative;
     width: 100%;
-    aspect-ratio: 1 / 1;
+    aspect-ratio: var(--gem-aspect, 1 / 1);
+    margin-inline: auto;
     border-radius: var(--radius-xl);
     padding: 8px;
     background: linear-gradient(160deg, #2b275c 0%, #1c1e3d 100%);
@@ -203,8 +225,8 @@
     position: absolute;
     inset: 0;
     display: grid;
-    grid-template-columns: repeat(8, 1fr);
-    grid-template-rows: repeat(8, 1fr);
+    grid-template-columns: repeat(var(--gem-cols, 8), 1fr);
+    grid-template-rows: repeat(var(--gem-rows, 8), 1fr);
     pointer-events: none;
 }
 
@@ -237,8 +259,8 @@
     position: absolute;
     left: 0;
     top: 0;
-    width: 12.5%;
-    height: 12.5%;
+    width: calc(100% / var(--gem-cols, 8));
+    height: calc(100% / var(--gem-rows, 8));
     padding: 4px;
     transform: translate3d(calc(var(--col) * 100%), calc(var(--row) * 100%), 0);
     transition: transform 195ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;

@@ -1,4 +1,4 @@
-import { GEM_GRID_SIZE, GEM_TYPES } from './gem-levels.js';
+import { GEM_TYPES } from './gem-levels.js';
 import { SPECIAL_LINE_H, SPECIAL_LINE_V, SPECIAL_PRISM } from './gem-board.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -121,14 +121,21 @@ export function buildGemSvg(typeIndex, special = 'none', uid = 0) {
 }
 
 export class GemEffects {
-    constructor(fxLayer, boardWrap, reducedMotion = false) {
+    constructor(fxLayer, boardWrap, reducedMotion = false, rows = 8, cols = 8) {
         this.fxLayer = fxLayer;
         this.boardWrap = boardWrap;
         this.reducedMotion = Boolean(reducedMotion);
+        this.rows = rows;
+        this.cols = cols;
     }
 
     setReducedMotion(reduced) {
         this.reducedMotion = Boolean(reduced);
+    }
+
+    setGridSize(rows, cols) {
+        this.rows = Math.max(1, rows);
+        this.cols = Math.max(1, cols);
     }
 
     spawnMatchParticles(cells, gridSnapshot) {
@@ -138,8 +145,8 @@ export class GemEffects {
         cells.forEach(({ r, c }) => {
             const cell = gridSnapshot[r]?.[c];
             const def = cell ? GEM_TYPES[cell.type % GEM_TYPES.length] : GEM_TYPES[0];
-            const cxPct = ((c + 0.5) / GEM_GRID_SIZE) * 100;
-            const cyPct = ((r + 0.5) / GEM_GRID_SIZE) * 100;
+            const cxPct = ((c + 0.5) / this.cols) * 100;
+            const cyPct = ((r + 0.5) / this.rows) * 100;
 
             for (let i = 0; i < 4; i += 1) {
                 const angle = (Math.PI * 2 * i) / 4 + Math.random() * 0.7;
@@ -168,9 +175,9 @@ export class GemEffects {
         const beam = document.createElement('span');
         beam.className = `pg-gem__beam pg-gem__beam--${orientation}`;
         if (orientation === 'h') {
-            beam.style.top = `${((r + 0.5) / GEM_GRID_SIZE) * 100}%`;
+            beam.style.top = `${((r + 0.5) / this.rows) * 100}%`;
         } else {
-            beam.style.left = `${((c + 0.5) / GEM_GRID_SIZE) * 100}%`;
+            beam.style.left = `${((c + 0.5) / this.cols) * 100}%`;
         }
         this.fxLayer.append(beam);
         window.setTimeout(() => beam.remove(), 380);
@@ -191,8 +198,8 @@ export class GemEffects {
 
         const label = document.createElement('span');
         label.className = `pg-gem__float pg-gem__float--${tone}`;
-        label.style.left = `${Math.max(12, Math.min(88, ((avgC + 0.5) / GEM_GRID_SIZE) * 100))}%`;
-        label.style.top = `${Math.max(12, Math.min(88, ((avgR + 0.5) / GEM_GRID_SIZE) * 100))}%`;
+        label.style.left = `${Math.max(12, Math.min(88, ((avgC + 0.5) / this.cols) * 100))}%`;
+        label.style.top = `${Math.max(12, Math.min(88, ((avgR + 0.5) / this.rows) * 100))}%`;
         label.textContent = text;
         this.fxLayer.append(label);
         window.setTimeout(() => label.remove(), this.reducedMotion ? 550 : 880);

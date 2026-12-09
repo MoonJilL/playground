@@ -35,8 +35,8 @@ export function parseKey(key) {
     return { r, c };
 }
 
-export function inBounds(r, c, size = GEM_GRID_SIZE) {
-    return r >= 0 && r < size && c >= 0 && c < size;
+export function inBounds(r, c, rows = GEM_GRID_SIZE, cols = rows) {
+    return r >= 0 && r < rows && c >= 0 && c < cols;
 }
 
 export function areAdjacent(a, b) {
@@ -203,7 +203,7 @@ export function findMatches(grid) {
  * Check if swapping (r1, c1) and (r2, c2) is a valid scoring move.
  */
 export function wouldSwapMatch(grid, r1, c1, r2, c2) {
-    if (!inBounds(r1, c1, grid.length) || !inBounds(r2, c2, grid[0].length)) {
+    if (!inBounds(r1, c1, grid.length, grid[0].length) || !inBounds(r2, c2, grid.length, grid[0].length)) {
         return false;
     }
     if (!areAdjacent({ r: r1, c: c1 }, { r: r2, c: c2 })) {
@@ -284,16 +284,17 @@ export function findValidMoves(grid) {
 }
 
 /**
- * Create an 8x8 initial board with zero automatic 3-matches and >= 1 valid move.
+ * Create a rows x cols initial board with zero automatic 3-matches and >= 1
+ * valid move. Rectangular boards are fully supported (e.g. 5x7, 8x10).
  */
-export function createBoard(size = GEM_GRID_SIZE, gemCount = 6, rng = Math.random) {
+export function createBoard(rows = GEM_GRID_SIZE, gemCount = 6, rng = Math.random, cols = rows) {
     const safeGemCount = Math.max(4, gemCount);
 
     for (let attempt = 0; attempt < 100; attempt += 1) {
-        const grid = Array.from({ length: size }, () => new Array(size).fill(null));
+        const grid = Array.from({ length: rows }, () => new Array(cols).fill(null));
 
-        for (let r = 0; r < size; r += 1) {
-            for (let c = 0; c < size; c += 1) {
+        for (let r = 0; r < rows; r += 1) {
+            for (let c = 0; c < cols; c += 1) {
                 const forbidden = new Set();
                 if (c >= 2 && grid[r][c - 1].type === grid[r][c - 2].type) {
                     forbidden.add(grid[r][c - 1].type);
@@ -318,8 +319,8 @@ export function createBoard(size = GEM_GRID_SIZE, gemCount = 6, rng = Math.rando
     }
 
     // Deterministic guaranteed-valid fallback if random generation ever misses
-    const fallback = Array.from({ length: size }, (_, r) =>
-        Array.from({ length: size }, (_, c) =>
+    const fallback = Array.from({ length: rows }, (_, r) =>
+        Array.from({ length: cols }, (_, c) =>
             createGemCell((r * 2 + c) % safeGemCount, SPECIAL_NONE, 0)
         )
     );
@@ -542,7 +543,7 @@ export function shuffleBoard(grid, gemCount = 6, rng = Math.random) {
     }
 
     // Fallback: rebuild cleanly while preserving valid playable state
-    const fresh = createBoard(rows, gemCount, rng);
+    const fresh = createBoard(rows, gemCount, rng, cols);
     for (let r = 0; r < rows; r += 1) {
         for (let c = 0; c < cols; c += 1) {
             grid[r][c] = fresh[r][c];
