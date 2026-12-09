@@ -424,3 +424,151 @@
         display: none;
     }
 }
+
+/* ==========================================================================
+   Cross-Game Fullscreen (Phase 4.7)
+   One shared mechanism for all six games. The play section itself is the
+   fullscreen element, so HUD, overlays, touch controls, and the game-over
+   modal all keep working. `.is-fullscreen` is set by game-bridge.js for both
+   native fullscreen and the fixed-position fallback (`.is-fs-fallback`).
+   ========================================================================== */
+
+.play-fs-btn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    /* Above .play-overlay (z-index 6) so the toggle stays reachable on the
+       loading/ready/paused overlays as well. */
+    z-index: 7;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border-radius: var(--radius-sm);
+    border: 1.5px solid var(--color-border-strong);
+    background-color: rgba(255, 255, 255, 0.92);
+    color: var(--color-text);
+    cursor: pointer;
+    opacity: 0.85;
+    transition: opacity var(--transition-fast), background-color var(--transition-fast);
+}
+
+.play-fs-btn:hover,
+.play-fs-btn:focus-visible {
+    opacity: 1;
+    background-color: #ffffff;
+}
+
+.play-fs-btn:focus-visible {
+    outline: 2px solid var(--el-accent);
+    outline-offset: 2px;
+}
+
+.play-fs-icon {
+    width: 20px;
+    height: 20px;
+    pointer-events: none;
+}
+
+.play-fs-icon--collapse {
+    display: none;
+}
+
+.play-fs-btn.is-active .play-fs-icon--expand {
+    display: none;
+}
+
+.play-fs-btn.is-active .play-fs-icon--collapse {
+    display: block;
+}
+
+/* Fullscreen surfaces: native (:fullscreen) and fallback share .is-fullscreen */
+.play-arena-section:fullscreen {
+    background-color: #07101f;
+}
+
+.play-arena-section.is-fullscreen {
+    background-color: #07101f;
+    padding-block: 0;
+}
+
+.play-arena-section.is-fs-fallback {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    margin: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.play-arena-section.is-fullscreen .play-layout {
+    height: 100vh;
+    height: 100dvh;
+    max-width: 1700px;
+    margin-inline: auto;
+    padding: var(--space-4);
+    gap: var(--space-3);
+}
+
+.play-arena-section.is-fullscreen .play-info-grid {
+    display: none;
+}
+
+.play-arena-section.is-fullscreen .play-hud {
+    flex: 0 0 auto;
+    gap: var(--space-2);
+}
+
+.play-arena-section.is-fullscreen .play-hud__item {
+    padding: var(--space-2) var(--space-4);
+    gap: 2px;
+}
+
+.play-arena-section.is-fullscreen .play-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-3);
+    /* Safety net for DOM games with variable-height content (Brain Battle):
+       scroll inside the stage instead of clipping or distorting the game. */
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.play-arena-section.is-fullscreen .play-stage__host {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 100%;
+}
+
+/* Fit the game root to the fullscreen stage. Each game may tune the sizing
+   via its own root custom properties:
+   --pg-fs-aspect = canvas width / height ratio used to fit available height
+   --pg-fs-chrome = vertical space used by shell + game HUD/controls
+   The result only ever resizes layout; aspect ratios are preserved by the
+   games themselves (aspect-ratio boxes, Phaser FIT, Snake grid fitting). */
+.play-arena-section.is-fullscreen .play-stage__host > * {
+    max-width: min(
+        100%,
+        1400px,
+        calc((100dvh - var(--pg-fs-chrome, 320px)) * var(--pg-fs-aspect, 1.25))
+    );
+}
+
+@media (max-width: 640px) {
+    .play-arena-section.is-fullscreen .play-layout {
+        padding: var(--space-2);
+    }
+
+    .play-arena-section.is-fullscreen .play-hud__item {
+        padding: var(--space-2) var(--space-3);
+    }
+
+    .play-arena-section.is-fullscreen .play-stage {
+        padding: var(--space-2);
+    }
+}

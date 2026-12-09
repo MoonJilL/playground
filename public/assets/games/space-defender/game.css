@@ -7,6 +7,9 @@
     --sd-accent-soft: rgba(32, 217, 232, 0.16);
     --sd-gold: #ffd166;
     --sd-danger: #ff5f7e;
+    /* Phase 4.7 fullscreen fit: 4/3 viewport + in-frame HUD + touch controls + shell HUD. */
+    --pg-fs-aspect: 1.33333;
+    --pg-fs-chrome: 340px;
     width: 100%;
     max-width: 860px;
     margin-inline: auto;

@@ -4,6 +4,12 @@
 
 .pg-gem {
     --gem-accent: #7657e8;
+    /* Phase 4.7 fullscreen fit: board aspect stays driven by --gem-aspect
+       (per level); 1.25 is the widest board ratio (8x10 levels) so every
+       board shape keeps fitting vertically. Chrome covers the level pill,
+       timer/moves counters, progress row, status text, and shell HUD. */
+    --pg-fs-aspect: 1.25;
+    --pg-fs-chrome: 400px;
     width: 100%;
     max-width: 620px;
     margin-inline: auto;

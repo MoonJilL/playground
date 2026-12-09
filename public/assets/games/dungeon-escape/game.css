@@ -3,6 +3,9 @@
    ========================================================================== */
 
 .pg-dungeon {
+    /* Phase 4.7 fullscreen fit: 5/4 viewport + in-frame HUD + touch controls + shell HUD. */
+    --pg-fs-aspect: 1.25;
+    --pg-fs-chrome: 340px;
     width: 100%;
     max-width: 820px;
     margin-inline: auto;

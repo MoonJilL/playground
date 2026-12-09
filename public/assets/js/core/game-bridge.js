@@ -73,6 +73,8 @@ export class PlaygroundGameBridge {
         this.instance = null;
         this.lastSubmitPayload = null;
         this.isSubmitting = false;
+        this.isPseudoFullscreen = false;
+        this.bodyOverflowBeforeFs = '';
 
         this.el = {
             host: qs('[data-game-host]', root),
@@ -92,6 +94,7 @@ export class PlaygroundGameBridge {
             muteLabel: qs('[data-mute-label]'),
             pauseBtn: qs('[data-play-pause]'),
             restartBtn: qs('[data-play-restart]'),
+            fullscreenBtn: qs('[data-play-fullscreen]', root),
             gameoverBackdrop: qs('[data-play-gameover]', root),
             gameoverScore: qs('[data-gameover-score]', root),
             gameoverDuration: qs('[data-gameover-duration]', root),
@@ -422,9 +425,115 @@ export class PlaygroundGameBridge {
         }
     }
 
+    // ------------------------------------------------------------------
+    // Cross-game fullscreen (Phase 4.7).
+    // One shared mechanism for all six games: the whole play section
+    // (HUD, stage, overlays, game-over modal) goes fullscreen, never just
+    // the canvas. Game state is never touched; after every transition a
+    // window resize event is dispatched so canvas/Phaser scale managers
+    // re-fit themselves. Browsers without the Fullscreen API (or when a
+    // request is rejected) get a fixed-position pseudo-fullscreen fallback.
+    // ------------------------------------------------------------------
+
+    supportsNativeFullscreen() {
+        return Boolean(
+            document.fullscreenEnabled
+            && typeof this.root.requestFullscreen === 'function'
+            && typeof document.exitFullscreen === 'function'
+        );
+    }
+
+    isFullscreenActive() {
+        return Boolean(document.fullscreenElement) || this.isPseudoFullscreen;
+    }
+
+    async toggleFullscreen() {
+        if (this.isFullscreenActive()) {
+            await this.exitFullscreen();
+            return;
+        }
+        await this.enterFullscreen();
+    }
+
+    async enterFullscreen() {
+        if (this.isFullscreenActive()) {
+            return;
+        }
+        if (this.supportsNativeFullscreen()) {
+            try {
+                await this.root.requestFullscreen();
+                this.syncFullscreenState();
+                return;
+            } catch (err) {
+                // Rejected (e.g. missing user activation or unsupported
+                // element): fall back to in-page fullscreen instead of
+                // breaking gameplay.
+                console.warn('Native fullscreen request failed; using in-page fallback.', err);
+            }
+        }
+        this.enterPseudoFullscreen();
+    }
+
+    enterPseudoFullscreen() {
+        this.isPseudoFullscreen = true;
+        this.bodyOverflowBeforeFs = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        this.root.classList.add('is-fs-fallback');
+        this.syncFullscreenState();
+    }
+
+    async exitFullscreen() {
+        if (this.isPseudoFullscreen) {
+            this.isPseudoFullscreen = false;
+            this.root.classList.remove('is-fs-fallback');
+            document.body.style.overflow = this.bodyOverflowBeforeFs;
+            this.bodyOverflowBeforeFs = '';
+            this.syncFullscreenState();
+            return;
+        }
+        if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+            try {
+                await document.exitFullscreen();
+            } catch (_err) {
+                // Already exiting (e.g. via Esc); fullscreenchange will sync.
+            }
+            this.syncFullscreenState();
+        }
+    }
+
+    syncFullscreenState() {
+        const active = this.isFullscreenActive();
+        this.root.classList.toggle('is-fullscreen', active);
+
+        const btn = this.el.fullscreenBtn;
+        if (btn) {
+            btn.classList.toggle('is-active', active);
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+            const label = active ? 'Exit fullscreen' : 'Enter fullscreen';
+            btn.setAttribute('aria-label', label);
+            btn.setAttribute('title', label);
+        }
+
+        // Wait for the new layout to settle, then let every game re-fit its
+        // canvas: Snake Reloaded listens to window resize directly, Phaser
+        // games (Space Defender, Dungeon Escape, Pixel Jumper) refresh their
+        // FIT scale manager on the same event, DOM games follow via CSS.
+        window.requestAnimationFrame(() => {
+            window.dispatchEvent(new Event('resize'));
+        });
+    }
+
     async ensurePlayerIdentity() {
         if (getActivePlayer() !== null) {
             return true;
+        }
+
+        // The nickname modal is rendered in the page layout, outside the
+        // fullscreen section. In fullscreen it would be invisible, so leave
+        // fullscreen before asking for a nickname. Existing players are not
+        // affected and keep playing fullscreen.
+        if (this.isFullscreenActive()) {
+            await this.exitFullscreen();
         }
 
         return new Promise((resolve) => {
@@ -693,6 +802,15 @@ export class PlaygroundGameBridge {
         if (this.el.muteBtn) {
             this.cleanups.push(on(this.el.muteBtn, 'click', () => this.toggleMute()));
         }
+        if (this.el.fullscreenBtn) {
+            this.cleanups.push(on(this.el.fullscreenBtn, 'click', () => {
+                this.toggleFullscreen();
+            }));
+        }
+        // Native fullscreen transitions (button, Esc, browser UI) all funnel
+        // through fullscreenchange so the icon/ARIA state stays in sync.
+        this.cleanups.push(on(document, 'fullscreenchange', () => this.syncFullscreenState()));
+        this.cleanups.push(on(document, 'fullscreenerror', () => this.syncFullscreenState()));
         if (this.el.gameoverRetryBtn) {
             this.cleanups.push(on(this.el.gameoverRetryBtn, 'click', () => {
                 if (this.lastSubmitPayload) {
@@ -724,6 +842,18 @@ export class PlaygroundGameBridge {
 
             if (this.state === 'playing' && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Spacebar'].includes(event.key)) {
                 event.preventDefault();
+            }
+
+            if (event.key === 'Escape' && this.isPseudoFullscreen) {
+                // Pseudo-fullscreen fallback: Esc exits fullscreen first.
+                event.preventDefault();
+                this.exitFullscreen();
+                return;
+            }
+            if (event.key === 'Escape' && document.fullscreenElement) {
+                // Native fullscreen: the browser exits fullscreen on Esc.
+                // Do not also toggle pause for the same key press.
+                return;
             }
 
             if (event.key === 'p' || event.key === 'P' || event.key === 'Escape') {
@@ -759,6 +889,12 @@ export class PlaygroundGameBridge {
         this.stopTimer();
         this.cleanups.forEach((fn) => fn());
         this.cleanups = [];
+        if (this.isPseudoFullscreen) {
+            this.isPseudoFullscreen = false;
+            this.root.classList.remove('is-fs-fallback', 'is-fullscreen');
+            document.body.style.overflow = this.bodyOverflowBeforeFs;
+            this.bodyOverflowBeforeFs = '';
+        }
         if (this.instance && typeof this.instance.destroy === 'function') {
             this.instance.destroy();
             this.instance = null;

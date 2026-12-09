@@ -3,6 +3,9 @@
    ========================================================================== */
 
 .pg-snake {
+    /* Phase 4.7 fullscreen fit: 5/4 canvas + meta bar + touch D-pad + shell HUD. */
+    --pg-fs-aspect: 1.25;
+    --pg-fs-chrome: 340px;
     width: 100%;
     max-width: 860px;
     margin-inline: auto;

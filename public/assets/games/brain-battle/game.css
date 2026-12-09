@@ -2333,3 +2333,11 @@
 }
 
 
+
+/* Phase 4.7 fullscreen: Brain Battle has variable-height DOM content (question
+   cards, skills, modals), so the aspect-fit formula from game-play.css does
+   not apply. Keep the designed reading width and let the shared fullscreen
+   stage (overflow-y: auto) handle content taller than the viewport. */
+.play-arena-section.is-fullscreen .play-stage__host > .pg-brain {
+    max-width: 960px;
+}
