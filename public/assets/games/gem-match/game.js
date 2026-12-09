@@ -902,9 +902,10 @@ export function mountGame(host, bridge, context = {}) {
             showBanner('Target reached — keep matching for bonus points!', 'accent', 2000);
         }
 
-        // Out of moves ends the level early: success when the target is
-        // already met, failure otherwise.
-        if (state.movesLeft <= 0) {
+        // Out of moves ends the run only while the target is still unmet.
+        // After the target is reached, exhausted moves never end the level:
+        // play continues (swaps included) until the clock hits zero.
+        if (state.movesLeft <= 0 && !state.targetReached) {
             handleOutOfMoves(runId);
             return;
         }
@@ -945,9 +946,19 @@ export function mountGame(host, bridge, context = {}) {
         if (!isRunActive(runId)) {
             return;
         }
+        // Settle the level result only once: guards against repeated calls
+        // (e.g. a time-up racing with a debug clear) so the completion
+        // bonus is never awarded twice.
+        if (state.mode !== 'playing' && state.mode !== 'resolving') {
+            return;
+        }
         clearTimers();
+        // Post-target match points (state.bonusScore) were already added to
+        // totalScore while they were scored, so the completion bonus here is
+        // only the remaining-moves bonus — this keeps bonus points from
+        // being counted a second time.
         const moveBonus = state.movesLeft * state.level.moveBonus;
-        const totalBonus = moveBonus + state.bonusScore;
+        const totalBonus = moveBonus;
 
         if (state.levelIndex >= GEM_LEVEL_COUNT) {
             const victoryBonus = 500;
@@ -986,8 +997,8 @@ export function mountGame(host, bridge, context = {}) {
 
         el.modalTitle.textContent = `${state.level.name} Cleared!`;
         el.modalSub.textContent = state.timeLeftMs <= 0
-            ? `Target met — ${formatNum(state.bonusScore)} bonus points banked after the goal, plus moves left.`
-            : `Out of moves with the target met — ${formatNum(state.bonusScore)} bonus points banked.`;
+            ? `Target met — ${formatNum(state.bonusScore)} bonus points banked after the goal, plus +${formatNum(moveBonus)} from moves left.`
+            : `Target met — ${formatNum(state.bonusScore)} bonus points banked after the goal.`;
         el.modalLScore.textContent = formatNum(state.levelScore);
         el.modalMBonus.textContent = `+${formatNum(totalBonus)}`;
         el.modalTScore.textContent = formatNum(state.totalScore);
@@ -1014,12 +1025,8 @@ export function mountGame(host, bridge, context = {}) {
         if (!isRunActive(runId)) {
             return;
         }
-        // Moves exhausted after the target was reached: show the level
-        // result instead of failing the run.
-        if (state.targetReached) {
-            handleLevelCleared(runId);
-            return;
-        }
+        // Only invoked while the target is unmet (resolveBoardLoop guards
+        // this): fail the run with the existing game-over flow, no bonus.
         finishFailedLevel(runId, 'Out of Moves!');
     }
 
