@@ -194,6 +194,22 @@ $buildCatalogUrl = static function (?string $categorySlug, string $sort, string 
                     aria-label="View <?= e((string) ($featured['title'] ?? '')) ?>"
                 >
                     <span class="badge badge--secondary catalog-featured__flag">Featured</span>
+                    <?php
+                    $featuredRatingValue = isset($featured['rating_avg']) && $featured['rating_avg'] !== null
+                        ? (float) $featured['rating_avg']
+                        : null;
+                    $featuredRatingCount = isset($featured['rating_count']) ? (int) $featured['rating_count'] : 0;
+                    ?>
+                    <?php if ($featuredRatingValue !== null && $featuredRatingCount > 0): ?>
+                        <span class="game-card__rating">
+                            <?php partial('components/rating-stars', [
+                                'rating' => $featuredRatingValue,
+                                'count' => $featuredRatingCount,
+                                'showCount' => true,
+                                'size' => 'sm',
+                            ]); ?>
+                        </span>
+                    <?php endif; ?>
                     <?php if ($featuredThumbExists): ?>
                         <img
                             src="<?= e(asset($featuredThumb)) ?>"

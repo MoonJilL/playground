@@ -1485,6 +1485,7 @@ export function mountGame(host, bridge, context = {}) {
 
         cancelAllTimers();
         state.mode = 'gameover';
+        bridge.emit('gameplayEnded');
         state.timer.resolved = true;
         state.timer.locked = true;
         state.timer.freezeMs = 0;

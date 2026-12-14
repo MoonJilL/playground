@@ -1036,6 +1036,7 @@ export function mountGame(host, bridge, context = {}) {
         }
         clearTimers();
         state.mode = 'gameover';
+        bridge.emit('gameplayEnded');
         syncHud();
         audio.playGameOver();
         showBanner(label, 'danger', 1600);
@@ -1053,6 +1054,7 @@ export function mountGame(host, bridge, context = {}) {
         }
         clearTimers();
         hideModals();
+        bridge.emit('gameplayEnded');
         state.gameOverEmitted = true;
         state.mode = victory ? 'victory' : 'gameover';
         syncHud();

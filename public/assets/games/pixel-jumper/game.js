@@ -1715,6 +1715,7 @@ function createPixelSceneClass(deps) {
             }
             this.runVictory = true;
             this.mode = 'victory';
+            bridge.emit('gameplayEnded');
             this.addScore(2500, { x: this.player.x, y: this.player.y - 40 }, '#ffd166');
             hud.setPlaying(false);
             hud.setObjective('Sky Citadel conquered', 'done');
@@ -1734,6 +1735,7 @@ function createPixelSceneClass(deps) {
                 return;
             }
             this.mode = 'gameover';
+            bridge.emit('gameplayEnded');
             hud.setPlaying(false);
             hud.setObjective('Run over — restart to try again', 'danger');
             hud.showBanner('Run over', 'No hearts remaining', 1900);

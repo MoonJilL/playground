@@ -17,6 +17,10 @@ $thumbnail = trim((string) ($game['thumbnail'] ?? ''));
 $playCount = isset($game['play_count']) ? (int) $game['play_count'] : 0;
 $sortOrder = isset($game['sort_order']) ? (int) $game['sort_order'] : 0;
 $gameId = isset($game['id']) ? (int) $game['id'] : 0;
+$ratingAvg = isset($game['rating_avg']) && $game['rating_avg'] !== null
+    ? (float) $game['rating_avg']
+    : null;
+$ratingCount = isset($game['rating_count']) ? (int) $game['rating_count'] : 0;
 $createdTs = !empty($game['created_at']) ? (int) strtotime((string) $game['created_at']) : 0;
 
 $rootPath = (string) app_config('paths.root');
@@ -37,6 +41,16 @@ $playUrl = url('/games/' . rawurlencode($slug) . '/play');
 >
     <a href="<?= e($detailUrl) ?>" class="game-card__media px-scanlines" aria-label="View <?= e($title) ?>">
         <span class="badge badge--primary game-card__badge"><?= e($categoryName) ?></span>
+        <?php if ($ratingAvg !== null && $ratingCount > 0): ?>
+            <span class="game-card__rating">
+                <?php partial('components/rating-stars', [
+                    'rating' => $ratingAvg,
+                    'count' => $ratingCount,
+                    'showCount' => true,
+                    'size' => 'sm',
+                ]); ?>
+            </span>
+        <?php endif; ?>
         <?php if ($thumbExists): ?>
             <img
                 src="<?= e(asset($thumbnail)) ?>"

@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Models\CategoryModel;
 use App\Models\GameModel;
+use App\Models\ReviewModel;
 
 class CategoryController extends BaseController
 {
@@ -65,6 +66,7 @@ class CategoryController extends BaseController
 
         $gameModel = new GameModel();
         $games = $gameModel->getCatalogGames($slug, $activeSort, $activeSearch);
+        $games = (new ReviewModel())->decorateGames($games);
         $categories = $categoryModel->getAllWithActiveGameCount();
 
         $categoryName = (string) ($category['name'] ?? 'Category');

@@ -71,7 +71,7 @@ Pemeriksaan terhadap codebase setelah selesainya Phase 3.1–3.7 menghasilkan te
 
 2. **Router & Controller Play (Sudah Diimplementasikan — Phase 4.1)**
    - Tautan **Play Now** di Homepage, Game Card, Game Detail, dan Game Leaderboard mengarah ke `/games/{slug}/play`.
-   - `GET /games/{slug}/play` ditangani `GameController::play()` melalui `routes/web.php`. Slug tidak valid, game tidak aktif, atau game tanpa modul playable yang diminta langsung → `404` / fallback *Coming in Phase 4*.
+   - `GET /games/{slug}/play` ditangani `GameController::play()` melalui `routes/web.php`. Slug tidak valid atau game tidak aktif → `404`; game aktif tanpa modul playable → fallback *Unavailable* di Play Shell.
    - Modul game dimuat server-side melalui `resolve_game_entry()` dan dirender di dalam shared layout.
 
 3. **Player Identity (Sudah Aktif & Terverifikasi)**
@@ -142,13 +142,13 @@ games/<slug>/
 Kontrak `games/<slug>/index.php`:
 - Tidak boleh mengakses `$_POST`/`$_GET` secara langsung untuk mutasi database.
 - Tidak boleh menerima parameter `player_id` atau melakukan query skor sendiri.
-- Berfungsi mendefinisikan metadata runtime game (seperti `engine`, `assets`, `stage_aspect`, `use_phaser`) dan markup container internal `#game-canvas-host` bila dibutuhkan.
+- Berfungsi mendefinisikan metadata runtime game (`engine`, `module_script`, `module_style`, `aspect_ratio`, `use_gsap`, `use_phaser`, serta opsional `stage_markup`) untuk di-render di `#game-stage`.
 
 ### 4.2 Direktori Aset Publik Game
 
 ```text
 public/assets/games/<slug>/
-├── game.js            # Entry point ES6 module (`mount(hostElement, bridge, config)`)
+├── game.js            # Entry point ES6 module (`mountGame(host, bridge, context)`)
 ├── game.css           # Opsional, khusus DOM/Canvas game (scoped dengan prefix `.pg-<slug>-*`)
 ├── scenes/            # Opsional (untuk game Phaser multi-scene)
 ├── entities/          # Opsional (player, enemy, item, obstacle)
@@ -163,8 +163,8 @@ Setiap `public/assets/games/<slug>/game.js` wajib mengekspor interface standar a
 /**
  * @param {HTMLElement} host - Elemen container di dalam #game-stage
  * @param {object} bridge - Instance PlaygroundGameBridge
- * @param {object} context - { slug, title, bestScore, reducedMotion }
- * @returns {{ start: Function, pause: Function, resume: Function, restart: Function, setMuted: Function, destroy: Function }}
+ * @param {object} context - { slug, title, bestScore, muted, reducedMotion }
+ * @returns {{ start: Function, pause?: Function, resume?: Function, restart?: Function, setMuted?: Function, destroy?: Function }}
  */
 export function mountGame(host, bridge, context) {
     // ...
@@ -172,7 +172,7 @@ export function mountGame(host, bridge, context) {
 ```
 
 Aturan kontrak:
-- Modul game **tidak boleh** memanggil `fetch('/api/scores')` secara langsung; semua pengiriman skor harus melalui `bridge.emit('gameOver', { score, durationSeconds, stats })`.
+- Modul game **tidak boleh** memanggil `fetch('/api/scores')` secara langsung; semua pengiriman skor harus melalui `bridge.emit('gameOver', { score, durationSeconds, meta })`.
 - Modul game **tidak boleh** menyentuh cookie atau membaca `localStorage` untuk identitas pemain.
 - `destroy()` wajib membersihkan `requestAnimationFrame`, `setInterval`, event listener global (`window`/`document`), dan instance `Phaser.Game.destroy(true)` agar tidak terjadi memory leak.
 
@@ -199,19 +199,21 @@ Setiap game harus mengikuti mesin status (state machine) berikut:
 3. **`playing`**: Pemain menekan *Start / Play*; `bridge` memastikan identitas guest & `play_nonce` dari server aktif, lalu gameplay dan timer berjalan.
 4. **`paused`**: Gameplay dan timer durasi berhenti total; overlay *Paused* tampil dengan opsi *Resume* dan *Restart*.
    - **Auto-pause wajib**: Saat `document.visibilityState === 'hidden'` atau `window` kehilangan fokus (`blur`) pada game aksi/arcade (*Dungeon Escape*, *Pixel Jumper*, *Snake Reloaded*, *Space Defender*), game harus otomatis masuk state `paused` (kecuali bila sudah `gameOver`).
-5. **`gameOver`**: Gameplay berhenti, skor final terkunci (`immutable`), dan ringkasan run ditampilkan pada Game-Over Modal.
-6. **`scoreSubmission`**: `bridge` mengirim skor + `play_nonce` ke `POST /api/scores` dengan indikator *Saving score...*, lalu menampilkan hasil (*Saved*, *New Personal Best!*, atau pesan error aman beserta opsi retry bila kegagalan bersifat jaringan).
+5. **`gameOver`**: Gameplay berhenti, skor final terkunci (`immutable`), durasi gameplay dibekukan, dan ringkasan run ditampilkan pada Game-Over Modal.
+6. **`scoreSubmission`**: `bridge` mengirim skor + `play_nonce` ke `POST /api/scores` dengan indikator *Saving score...*, lalu menampilkan hasil (*Saved*, *New Personal Best!*, atau pesan error aman beserta opsi retry bila kegagalan bersifat jaringan/5xx/429).
+7. **`moduleFailed`**: State kegagalan terminal apabila modul game gagal dimuat atau tidak mengembalikan instance playable (`mountGame()` / `start()`), menonaktifkan Start/Restart/Play Again dan menampilkan pesan error aman.
 
 ### 5.2 Event Konseptual Wajib (`PlaygroundGameBridge`)
 
 | Event | Pengirim | Payload Minimal | Efek pada Platform Shell |
 |---|---|---|---|
-| `gameReady` | Game module | `{ engine }` | Menyembunyikan loader, mengaktifkan tombol Start |
-| `gameStarted` | Bridge / Game | `{ nonceIssuedAt }` | Mengunci HUD mode bermain, memulai timer UI |
+| `gameReady` | Game module | `{ engine? }` | Menyembunyikan loader, beralih dari `loading` ke `ready` |
+| `gameStarted` | Bridge / Game | `{}` | Mengunci HUD mode bermain, memulai timer UI |
 | `scoreUpdated` | Game module | `{ score }` | Memperbarui tampilan *Current Score* di HUD secara halus |
-| `gamePaused` | Game / Shell | `{ reason }` | Menampilkan overlay Pause & tombol Resume |
-| `gameResumed` | Game / Shell | `{}` | Menutup overlay Pause & melanjutkan gameplay |
-| `gameOver` | Game module | `{ score, durationSeconds, meta? }` | Membuka Game-Over Modal & memicu `POST /api/scores` |
+| `gamePaused` | Game / Shell | `{}` | Membekukan timer sementara, menampilkan overlay Pause & tombol Resume |
+| `gameResumed` | Game / Shell | `{}` | Menutup overlay Pause & melanjutkan timer gameplay |
+| `gameplayEnded` | Game module | `{}` | Membekukan elapsed gameplay timer tepat saat gameplay berakhir sebelum animasi game-over selesai |
+| `gameOver` | Game module | `{ score, durationSeconds?, meta? }` | Membuka Game-Over Modal dengan durasi final & memicu `POST /api/scores` |
 
 ---
 
@@ -224,8 +226,9 @@ Setiap game harus mengikuti mesin status (state machine) berikut:
 2. **Alur Saat Pemain Belum Memiliki Identitas**
    - Pengunjung tanpa cookie tetap boleh membuka `/games/{slug}/play` dan melihat stage serta instruksi game (*state `ready`*).
    - Ketika pengunjung menekan **Start** (atau sebelum sesi bermain dimulai / sebelum skor dikirim):
-     - Jika belum ada identitas guest (`!bridge.hasPlayer()`), platform membuka modal `"Who are you, Player?"` (`components/nickname-modal.php`).
-     - Setelah pemain mengirim nickname yang valid ke `POST /player/identity`, server menetapkan cookie `HttpOnly` `pg_guest_token`, merespons `{ ok: true, player: { id, nickname } }`, lalu `bridge` melanjutkan pemanggilan `POST /api/play-sessions` dan memulai permainan.
+     - Jika belum ada identitas guest pada DOM (`getActivePlayer() === null`), platform membuka modal `"Who are you, Player?"` (`components/nickname-modal.php`).
+     - Jika cookie guest hilang atau tidak valid saat halaman sudah terbuka (server mengembalikan HTTP `401` pada `POST /api/play-sessions` atau `POST /api/scores`), `game-bridge.js` membersihkan stale identity state (`pg:clear-player-identity`) tanpa membuat identitas guest baru secara diam-diam, lalu membuka kembali nickname modal untuk pemulihan.
+     - Setelah pemain mengirim nickname yang valid ke `POST /player/identity`, server menetapkan cookie `HttpOnly` `pg_guest_token`, merespons `{ ok: true, mode, message, player: { id, nickname, created_at } }`, lalu `bridge` melanjutkan pemanggilan `POST /api/play-sessions` dan memulai permainan (atau memungkinkan Play Again pada game-over).
    - Mode alternatif tanpa menyimpan skor (*Practice Mode*) tidak direkomendasikan sebagai default agar seluruh run di halaman play tercatat konsisten, namun jika diperlukan dapat dibedakan eksplisit.
 
 3. **Sinkronisasi Nickname Global**
@@ -294,11 +297,12 @@ Dipanggil oleh `PlaygroundGameBridge` tepat satu kali saat event `gameOver`.
 1. **Format & CSRF**: Validasi JSON valid dan `verify_csrf_token()`. Gagal → `403`.
 2. **Autentikasi Guest**: Resolve `PlayerIdentity::current()` dari cookie `HttpOnly`. Tolak `player_id` apa pun yang dikirim lewat JSON. Gagal → `401`.
 3. **Rate Limiting**: Batasi pengiriman skor per `player_id` & IP (implementasi: cooldown 1 detik antar skor & maks 20 submit/10 menit). Terlampaui → `429`.
-4. **Validasi & Konsumsi Atomik `play_nonce`**:
+4. **Validasi & Konsumsi Idempoten `play_nonce`**:
    - Periksa format nonce (`^[a-f0-9]{32}$`).
-   - Cari di `$_SESSION['pg_play_sessions'][$nonce]`. Tidak ada → `409 Conflict` / `422`.
-   - **Hapus `unset($_SESSION['pg_play_sessions'][$nonce])` segera sebelum operasi DB** agar nonce benar-benar sekali pakai dan tidak dapat di-replay.
-   - Pastikan `expires_at >= time()`, `session['player_id'] === $player['id']`, dan `session['slug'] === $gameSlug`.
+   - Cek `ScoreModel::findScoreSubmission($nonce)` terlebih dahulu; jika sudah pernah committed (mis. retry karena respons jaringan hilang), kembalikan hasil tersimpan yang sama secara idempoten (`201`, atau `409`/`403` jika payload/player berbeda) lalu bersihkan session nonce.
+   - Cari di `$_SESSION['pg_play_sessions'][$nonce]`. Tidak ada → `409 Conflict`.
+   - Pertahankan state session sampai transaksi DB `ScoreModel::insertScoreOnce(...)` berhasil commit (atau ditolak permanen `403`/`409`), lalu `unset($_SESSION['pg_play_sessions'][$nonce])` agar retry jaringan tetap aman sekaligus mencegah replay.
+   - Pastikan `expires_at >= time()`, `session['player_id'] === $player['id']`, `session['slug'] === $gameSlug`, dan `session['game_id'] === $gameId`.
 5. **Validasi Game Aktif**: Pastikan game masih ada dan `is_active = 1`.
 6. **Validasi Durasi Server-Side**:
    - Hitung `$elapsed = max(0, time() - $session['started_at'])`.

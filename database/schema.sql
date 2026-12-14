@@ -11,6 +11,7 @@ SET FOREIGN_KEY_CHECKS = 0;
 
 DROP TABLE IF EXISTS `admin_audit_logs`;
 DROP TABLE IF EXISTS `admin_sessions`;
+DROP TABLE IF EXISTS `game_reviews`;
 DROP TABLE IF EXISTS `scores`;
 DROP TABLE IF EXISTS `games`;
 DROP TABLE IF EXISTS `categories`;
@@ -104,6 +105,53 @@ CREATE TABLE `scores` (
         FOREIGN KEY (`game_id`) REFERENCES `games` (`id`)
         ON UPDATE CASCADE
         ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `score_submissions` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `play_nonce` CHAR(32) NOT NULL,
+    `payload_hash` CHAR(64) NOT NULL,
+    `player_id` BIGINT UNSIGNED NOT NULL,
+    `game_id` INT UNSIGNED NOT NULL,
+    `score_id` BIGINT UNSIGNED NOT NULL,
+    `response_json` TEXT NOT NULL,
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_score_submissions_nonce` (`play_nonce`),
+    KEY `idx_score_submissions_player_created` (`player_id`, `created_at`),
+    KEY `idx_score_submissions_game_created` (`game_id`, `created_at`),
+    CONSTRAINT `fk_score_submissions_player`
+        FOREIGN KEY (`player_id`) REFERENCES `players` (`id`)
+        ON UPDATE CASCADE
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_score_submissions_game`
+        FOREIGN KEY (`game_id`) REFERENCES `games` (`id`)
+        ON UPDATE CASCADE
+        ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `game_reviews` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `game_id` INT UNSIGNED NOT NULL,
+    `player_id` BIGINT UNSIGNED NOT NULL,
+    `rating` TINYINT UNSIGNED NOT NULL,
+    `review_text` VARCHAR(500) NULL DEFAULT NULL,
+    `is_visible` TINYINT(1) NOT NULL DEFAULT 1,
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_game_reviews_game_player` (`game_id`, `player_id`),
+    KEY `idx_game_reviews_game_visible_created` (`game_id`, `is_visible`, `created_at`),
+    KEY `idx_game_reviews_player_created` (`player_id`, `created_at`),
+    KEY `idx_game_reviews_visible_created` (`is_visible`, `created_at`),
+    CONSTRAINT `fk_game_reviews_game`
+        FOREIGN KEY (`game_id`) REFERENCES `games` (`id`)
+        ON UPDATE CASCADE
+        ON DELETE CASCADE,
+    CONSTRAINT `fk_game_reviews_player`
+        FOREIGN KEY (`player_id`) REFERENCES `players` (`id`)
+        ON UPDATE CASCADE
+        ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `admin_sessions` (

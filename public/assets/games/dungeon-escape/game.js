@@ -1752,6 +1752,7 @@ function createDungeonSceneClass(deps) {
                 return;
             }
             this.mode = 'dying';
+            bridge.emit('gameplayEnded');
             hud.setPlaying(false);
             hud.setObjective('You fell in the dungeon', 'danger');
             this.stopActors();
@@ -2019,6 +2020,7 @@ function createDungeonSceneClass(deps) {
                 return;
             }
             this.mode = 'victory';
+            bridge.emit('gameplayEnded');
             this.addScore(2500, { x: this.player.x, y: this.player.y - 40 }, '#7cf7c8');
             audio.playKey();
             hud.setPlaying(false);

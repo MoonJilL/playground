@@ -796,3 +796,113 @@
         padding: var(--space-6);
     }
 }
+
+/* --------------------------------------------------------------------------
+   Rating Display
+   -------------------------------------------------------------------------- */
+.rating {
+    --rating-star-color: #FFC857;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.rating__stars {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.rating__star {
+    position: relative;
+    display: inline-block;
+    color: var(--color-border-strong);
+    font-size: 1rem;
+    line-height: 1;
+}
+
+.rating__star::before {
+    content: "\2605";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 0;
+    overflow: hidden;
+    color: var(--rating-star-color);
+    white-space: nowrap;
+}
+
+.rating__star.is-full::before {
+    width: 100%;
+}
+
+.rating__star.is-half::before {
+    width: 50%;
+}
+
+.rating__value {
+    font-family: var(--font-pixel-ui);
+    font-size: var(--text-body-sm);
+    font-weight: var(--weight-bold);
+    color: var(--color-text);
+}
+
+.rating__count {
+    font-size: var(--text-xs);
+    color: var(--color-muted);
+}
+
+.rating--sm {
+    gap: 4px;
+}
+
+.rating--sm .rating__star {
+    font-size: 0.78rem;
+}
+
+.rating--sm .rating__value {
+    font-size: var(--text-xs);
+}
+
+.rating--lg {
+    gap: var(--space-3);
+}
+
+.rating--lg .rating__star {
+    font-size: 1.5rem;
+}
+
+.rating--lg .rating__value {
+    font-size: var(--text-body);
+}
+
+.game-card__rating {
+    position: absolute;
+    top: var(--space-3);
+    right: var(--space-3);
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.5rem;
+    border: 2px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background-color: rgba(12, 16, 28, 0.90);
+    box-shadow: 2px 2px 0 var(--el-shadow-color);
+}
+
+.game-card__rating .rating {
+    --rating-star-color: #FFC857;
+}
+
+.game-card__rating .rating__star {
+    color: rgba(255, 255, 255, 0.42);
+}
+
+.game-card__rating .rating__value {
+    color: #FFFFFF;
+}
+
+.game-card__rating .rating__count {
+    color: rgba(255, 255, 255, 0.72);
+}

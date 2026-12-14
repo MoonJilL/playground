@@ -285,18 +285,17 @@ $hasBest = $personalBest !== null;
         </div>
     </section>
 <?php else: ?>
-    <section class="play-arena-section" aria-label="Game in development">
+    <section class="play-arena-section" aria-label="Game unavailable">
         <div class="container">
             <div class="empty-state play-coming-soon">
-                <span class="badge badge--secondary">Coming in Phase 4</span>
-                <h2 class="heading-section"><?= e($title) ?> is in development</h2>
+                <span class="badge badge--secondary">Unavailable</span>
+                <h2 class="heading-section"><?= e($title) ?> is currently unavailable</h2>
                 <p class="text-muted play-coming-soon__desc">
-                    This game module has not been published yet. Jump into <strong>Snake Reloaded</strong> right now or explore the game details and catalog.
+                    This game module is not available right now. Explore other playable titles in the catalog or return to the game details page.
                 </p>
                 <div class="play-coming-soon__actions">
-                    <a href="<?= e(url('/games/snake-reloaded/play')) ?>" class="btn btn--primary">Play Snake Reloaded</a>
+                    <a href="<?= e($catalogUrl) ?>" class="btn btn--primary">Browse Catalog</a>
                     <a href="<?= e($detailUrl) ?>" class="btn btn--secondary">Back to Details</a>
-                    <a href="<?= e($catalogUrl) ?>" class="btn btn--ghost">Browse Catalog</a>
                 </div>
             </div>
         </div>

@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Models\CategoryModel;
 use App\Models\GameModel;
+use App\Models\ReviewModel;
 
 class HomeController extends BaseController
 {
@@ -26,6 +27,15 @@ class HomeController extends BaseController
 
         $categories = $categoryModel->getAllWithActiveGameCount();
         $stats = $gameModel->getPlatformStats();
+
+        $reviewModel = new ReviewModel();
+        $ratingIds = array_merge(
+            array_map(static fn (array $game): int => (int) ($game['id'] ?? 0), $featuredGames),
+            array_map(static fn (array $game): int => (int) ($game['id'] ?? 0), $popularGames)
+        );
+        $ratingSummaries = $reviewModel->getSummariesForGames($ratingIds);
+        $featuredGames = $reviewModel->applySummaries($featuredGames, $ratingSummaries);
+        $popularGames = $reviewModel->applySummaries($popularGames, $ratingSummaries);
 
         $this->render('home/index', [
             'elementTheme' => 'fire',

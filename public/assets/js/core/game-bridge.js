@@ -54,6 +54,19 @@ function formatReadableDuration(totalSeconds) {
     return `${rem}s`;
 }
 
+function moduleErrorMessage(message, detail = '') {
+    const baseMessage = String(message || 'Unable to load game module.').trim();
+    const errorDetail = String(detail || '').trim();
+    let output = baseMessage;
+    if (errorDetail && errorDetail !== baseMessage) {
+        output += ` ${errorDetail}`;
+    }
+    if (output && !/[.!?]$/.test(output)) {
+        output += '.';
+    }
+    return `${output} Please reload the page to try again.`;
+}
+
 export class PlaygroundGameBridge {
     constructor(root) {
         this.root = root;
@@ -69,6 +82,7 @@ export class PlaygroundGameBridge {
         this.activeElapsedMs = 0;
         this.lastTickTs = 0;
         this.timerInterval = null;
+        this.timerFrozen = false;
         this.muted = readMutedPreference();
         this.instance = null;
         this.lastSubmitPayload = null;
@@ -114,7 +128,7 @@ export class PlaygroundGameBridge {
         this.setState('loading');
 
         if (!this.moduleUrl || !this.el.host) {
-            this.showReadyError('Game module configuration is missing.');
+            this.failModule('Game module configuration is missing.');
             return;
         }
 
@@ -132,16 +146,64 @@ export class PlaygroundGameBridge {
                 reducedMotion: prefersReducedMotion(),
             });
 
+            if (
+                this.instance === null
+                || this.instance === undefined
+                || (typeof this.instance !== 'object' && typeof this.instance !== 'function')
+                || typeof this.instance.start !== 'function'
+            ) {
+                throw new Error('mountGame() did not return a playable game instance.');
+            }
+
             if (this.instance && typeof this.instance.setMuted === 'function') {
                 this.instance.setMuted(this.muted);
             }
+
+            if (this.state === 'loading') {
+                this.setState('ready');
+            }
         } catch (err) {
-            this.setState('ready');
-            this.showReadyError(err instanceof Error ? err.message : 'Unable to load game module.');
+            this.failModule(
+                'Unable to load game module.',
+                err instanceof Error ? err.message : 'Unable to load game module.'
+            );
         }
     }
 
+    failModule(message, detail = '') {
+        this.stopTimer();
+
+        if (this.instance && typeof this.instance.destroy === 'function') {
+            try {
+                this.instance.destroy();
+            } catch (_err) {
+                // A partially mounted game may not be safe to clean up; the
+                // terminal failure state still prevents any session or restart.
+            }
+        }
+
+        this.instance = null;
+        this.playNonce = null;
+        this.currentScore = 0;
+        this.activeElapsedMs = 0;
+        this.lastTickTs = 0;
+        this.timerFrozen = false;
+        this.lastSubmitPayload = null;
+        this.isSubmitting = false;
+
+        if (this.el.startBtn) {
+            this.el.startBtn.classList.remove('is-loading');
+        }
+
+        this.closeGameOverModal();
+        this.setState('moduleFailed');
+        this.showReadyError(moduleErrorMessage(message, detail));
+    }
+
     emit(eventName, payload = {}) {
+        if (this.state === 'moduleFailed') {
+            return;
+        }
         switch (eventName) {
             case 'gameReady':
                 this.onGameReady();
@@ -158,6 +220,9 @@ export class PlaygroundGameBridge {
             case 'gameResumed':
                 this.onGameResumed();
                 break;
+            case 'gameplayEnded':
+                this.onGameplayEnded();
+                break;
             case 'gameOver':
                 this.onGameOver(payload);
                 break;
@@ -168,7 +233,7 @@ export class PlaygroundGameBridge {
 
     getElapsedSeconds() {
         let totalMs = this.activeElapsedMs;
-        if (this.state === 'playing' && this.lastTickTs > 0) {
+        if (!this.timerFrozen && this.state === 'playing' && this.lastTickTs > 0) {
             totalMs += Math.max(0, performance.now() - this.lastTickTs);
         }
         return Math.max(1, Math.round(totalMs / 1000));
@@ -181,24 +246,41 @@ export class PlaygroundGameBridge {
             this.el.loadingOverlay.hidden = nextState !== 'loading';
         }
         if (this.el.readyOverlay) {
-            this.el.readyOverlay.hidden = nextState !== 'ready';
+            this.el.readyOverlay.hidden = nextState !== 'ready' && nextState !== 'moduleFailed';
         }
         if (this.el.pausedOverlay) {
             this.el.pausedOverlay.hidden = nextState !== 'paused';
         }
 
+        if (this.el.startBtn && nextState === 'moduleFailed') {
+            this.el.startBtn.disabled = true;
+            this.el.startBtn.classList.remove('is-loading');
+        }
         if (this.el.pauseBtn) {
             const canPauseOrResume = nextState === 'playing' || nextState === 'paused';
             this.el.pauseBtn.disabled = !canPauseOrResume;
             this.el.pauseBtn.textContent = nextState === 'paused' ? 'Resume' : 'Pause';
         }
         if (this.el.restartBtn) {
-            this.el.restartBtn.disabled = nextState === 'loading' || nextState === 'ready';
+            this.el.restartBtn.disabled = nextState === 'loading' || nextState === 'ready' || nextState === 'moduleFailed';
+        }
+        if (this.el.restartOverlayBtn && nextState === 'moduleFailed') {
+            this.el.restartOverlayBtn.disabled = true;
+        }
+        if (this.el.playAgainBtn && nextState === 'moduleFailed') {
+            this.el.playAgainBtn.disabled = true;
+        }
+        if (this.el.resumeBtn && nextState === 'moduleFailed') {
+            this.el.resumeBtn.disabled = true;
+        }
+        if (this.root) {
+            this.root.classList.toggle('is-module-failed', nextState === 'moduleFailed');
         }
 
         const labelMap = {
             loading: ['Loading', 'badge--neutral'],
             ready: ['Ready', 'badge--primary'],
+            moduleFailed: ['Module Failed', 'badge--danger'],
             playing: ['Playing', 'badge--accent'],
             paused: ['Paused', 'badge--secondary'],
             gameOver: ['Game Over', 'badge--secondary'],
@@ -212,12 +294,19 @@ export class PlaygroundGameBridge {
     }
 
     onGameReady() {
+        if (this.state === 'moduleFailed') {
+            return;
+        }
         if (this.state === 'loading') {
             this.setState('ready');
         }
     }
 
     onGameStarted() {
+        if (this.state === 'moduleFailed' || !this.instance) {
+            return;
+        }
+        this.timerFrozen = false;
         this.lastTickTs = performance.now();
         this.startTimer();
         this.setState('playing');
@@ -239,7 +328,7 @@ export class PlaygroundGameBridge {
     }
 
     onGamePaused() {
-        if (this.state !== 'playing') {
+        if (this.state !== 'playing' || this.timerFrozen) {
             return;
         }
         if (this.lastTickTs > 0) {
@@ -251,7 +340,7 @@ export class PlaygroundGameBridge {
     }
 
     onGameResumed() {
-        if (this.state !== 'paused') {
+        if (this.state !== 'paused' || this.timerFrozen) {
             return;
         }
         this.lastTickTs = performance.now();
@@ -259,15 +348,42 @@ export class PlaygroundGameBridge {
         this.setState('playing');
     }
 
-    async onGameOver(payload = {}) {
-        if (this.state === 'gameOver' || this.state === 'scoreSubmission') {
+    onGameplayEnded() {
+        if (
+            this.timerFrozen
+            || this.state === 'gameOver'
+            || this.state === 'scoreSubmission'
+            || this.state === 'moduleFailed'
+            || !this.instance
+        ) {
             return;
         }
-
-        if (this.lastTickTs > 0) {
+        if (this.state === 'playing' && this.lastTickTs > 0) {
             this.activeElapsedMs += Math.max(0, performance.now() - this.lastTickTs);
             this.lastTickTs = 0;
         }
+        this.timerFrozen = true;
+        this.stopTimer();
+        if (this.el.hudTime) {
+            this.el.hudTime.textContent = formatHudTime(this.getElapsedSeconds());
+        }
+    }
+
+    async onGameOver(payload = {}) {
+        if (
+            this.state === 'gameOver'
+            || this.state === 'scoreSubmission'
+            || this.state === 'moduleFailed'
+            || !this.instance
+        ) {
+            return;
+        }
+
+        if (!this.timerFrozen && this.state === 'playing' && this.lastTickTs > 0) {
+            this.activeElapsedMs += Math.max(0, performance.now() - this.lastTickTs);
+            this.lastTickTs = 0;
+        }
+        this.timerFrozen = true;
         this.stopTimer();
 
         const finalScore = Math.max(0, Math.floor(Number(payload.score ?? this.currentScore ?? 0)));
@@ -292,6 +408,14 @@ export class PlaygroundGameBridge {
     }
 
     async startNewRun() {
+        if (this.state === 'moduleFailed') {
+            return;
+        }
+        if (!this.instance || typeof this.instance.start !== 'function') {
+            this.failModule('Unable to start game.', 'mountGame() did not return a playable game instance.');
+            return;
+        }
+
         this.showReadyError('');
         if (this.el.startBtn) {
             this.el.startBtn.disabled = true;
@@ -305,11 +429,16 @@ export class PlaygroundGameBridge {
                 return;
             }
 
-            const nonce = await this.requestPlayNonce();
+            const nonce = await this.requestPlayNonceWithRecovery();
+            if (!nonce) {
+                this.showReadyError('Please pick a nickname to start playing and save your scores.');
+                return;
+            }
             this.playNonce = nonce;
             this.currentScore = 0;
             this.activeElapsedMs = 0;
             this.lastTickTs = 0;
+            this.timerFrozen = false;
             this.lastSubmitPayload = null;
 
             if (this.el.hudScore) {
@@ -321,23 +450,45 @@ export class PlaygroundGameBridge {
 
             this.closeGameOverModal();
 
-            if (this.instance && typeof this.instance.start === 'function') {
-                this.instance.start();
+            if (!this.instance || typeof this.instance.start !== 'function') {
+                this.failModule('Unable to start game.', 'mountGame() did not return a playable game instance.');
+                return;
             }
+
+            this.instance.start();
             this.onGameStarted();
         } catch (err) {
-            this.setState('ready');
+            if (this.state === 'moduleFailed') {
+                return;
+            }
+            this.stopTimer();
+            this.playNonce = null;
+            this.currentScore = 0;
+            this.activeElapsedMs = 0;
+            this.lastTickTs = 0;
+            this.lastSubmitPayload = null;
+            if (this.state !== 'moduleFailed') {
+                this.setState('ready');
+            }
             this.showReadyError(err instanceof Error ? err.message : 'Unable to start play session.');
         } finally {
             if (this.el.startBtn) {
-                this.el.startBtn.disabled = false;
+                this.el.startBtn.disabled = this.state === 'moduleFailed';
                 this.el.startBtn.classList.remove('is-loading');
             }
         }
     }
 
     async restartRun() {
-        if (this.state === 'loading' || this.state === 'scoreSubmission') {
+        if (this.state === 'moduleFailed' || this.state === 'loading' || this.state === 'scoreSubmission') {
+            return;
+        }
+
+        if (
+            !this.instance
+            || (typeof this.instance.restart !== 'function' && typeof this.instance.start !== 'function')
+        ) {
+            this.failModule('Unable to restart game.', 'mountGame() did not return a playable game instance.');
             return;
         }
 
@@ -356,11 +507,17 @@ export class PlaygroundGameBridge {
                 return;
             }
 
-            const nonce = await this.requestPlayNonce();
+            const nonce = await this.requestPlayNonceWithRecovery();
+            if (!nonce) {
+                this.setState('ready');
+                this.showReadyError('Please pick a nickname to start playing.');
+                return;
+            }
             this.playNonce = nonce;
             this.currentScore = 0;
             this.activeElapsedMs = 0;
             this.lastTickTs = 0;
+            this.timerFrozen = false;
             this.lastSubmitPayload = null;
 
             if (this.el.hudScore) {
@@ -374,15 +531,27 @@ export class PlaygroundGameBridge {
                 this.instance.restart();
             } else if (this.instance && typeof this.instance.start === 'function') {
                 this.instance.start();
+            } else {
+                this.failModule('Unable to restart game.', 'mountGame() did not return a playable game instance.');
+                return;
             }
 
             this.onGameStarted();
         } catch (err) {
+            if (this.state === 'moduleFailed') {
+                return;
+            }
+            this.stopTimer();
+            this.playNonce = null;
+            this.currentScore = 0;
+            this.activeElapsedMs = 0;
+            this.lastTickTs = 0;
+            this.lastSubmitPayload = null;
             this.setState('ready');
             this.showReadyError(err instanceof Error ? err.message : 'Unable to restart play session.');
         } finally {
             if (this.el.restartBtn) {
-                this.el.restartBtn.disabled = false;
+                this.el.restartBtn.disabled = this.state === 'moduleFailed';
             }
         }
     }
@@ -581,6 +750,33 @@ export class PlaygroundGameBridge {
         });
     }
 
+    clearStaleIdentity() {
+        this.playNonce = null;
+        this.lastSubmitPayload = null;
+        this.bestScore = 0;
+        this.hasBest = false;
+        if (this.el.hudBest) {
+            this.el.hudBest.textContent = '—';
+        }
+        document.dispatchEvent(new CustomEvent('pg:clear-player-identity'));
+    }
+
+    async requestPlayNonceWithRecovery() {
+        try {
+            return await this.requestPlayNonce();
+        } catch (err) {
+            if (err && err.status === 401) {
+                this.clearStaleIdentity();
+                const recovered = await this.ensurePlayerIdentity();
+                if (!recovered) {
+                    return null;
+                }
+                return await this.requestPlayNonce();
+            }
+            throw err;
+        }
+    }
+
     async requestPlayNonce() {
         const response = await fetch(`${getBaseUrl()}/api/play-sessions`, {
             method: 'POST',
@@ -599,14 +795,16 @@ export class PlaygroundGameBridge {
 
         const data = await response.json().catch(() => null);
         if (!response.ok || !data || !data.ok || !data.play_nonce) {
-            throw new Error(data && data.error ? String(data.error) : 'Could not initialize play session.');
+            const err = new Error(data && data.error ? String(data.error) : 'Could not initialize play session.');
+            err.status = response.status;
+            throw err;
         }
 
         return String(data.play_nonce);
     }
 
     async submitScore(score, durationSeconds) {
-        if (this.isSubmitting) {
+        if (this.isSubmitting || this.state === 'moduleFailed' || !this.instance) {
             return;
         }
 
@@ -646,6 +844,19 @@ export class PlaygroundGameBridge {
             const data = await response.json().catch(() => null);
 
             if (!response.ok || !data || !data.ok) {
+                if (response.status === 401) {
+                    this.clearStaleIdentity();
+                    if (this.el.gameoverRetryBtn) {
+                        this.el.gameoverRetryBtn.hidden = true;
+                    }
+                    this.setSubmitStatus(
+                        'danger',
+                        'Your guest session expired or cookie was missing. Please set your nickname to recover your profile for your next run.'
+                    );
+                    this.setState('gameOver');
+                    void this.ensurePlayerIdentity();
+                    return;
+                }
                 const msg = data && data.error ? String(data.error) : 'Failed to save score.';
                 this.setSubmitStatus('danger', msg);
                 // Only allow retry on transient network/5xx/429 where nonce may still remain or on network loss.
@@ -759,7 +970,7 @@ export class PlaygroundGameBridge {
     startTimer() {
         this.stopTimer();
         this.timerInterval = window.setInterval(() => {
-            if (this.state !== 'playing' || !this.el.hudTime) {
+            if (this.state !== 'playing' || this.timerFrozen || !this.el.hudTime) {
                 return;
             }
             const totalMs = this.activeElapsedMs + Math.max(0, performance.now() - this.lastTickTs);
@@ -813,21 +1024,30 @@ export class PlaygroundGameBridge {
         this.cleanups.push(on(document, 'fullscreenerror', () => this.syncFullscreenState()));
         if (this.el.gameoverRetryBtn) {
             this.cleanups.push(on(this.el.gameoverRetryBtn, 'click', () => {
-                if (this.lastSubmitPayload) {
-                    this.submitScore(this.lastSubmitPayload.score, this.lastSubmitPayload.durationSeconds);
+                const payload = this.lastSubmitPayload;
+                if (payload) {
+                    // Retry the exact original nonce + payload; backend replay
+                    // makes this safe when the first response was lost.
+                    this.playNonce = payload.nonce;
+                    this.submitScore(payload.score, payload.durationSeconds);
                 }
             }));
         }
 
-        // Keep identity note in Ready overlay updated when player sets nickname.
+        // Keep identity note in Ready overlay updated when player sets or clears nickname.
         this.cleanups.push(on(document, 'pg:player-updated', (event) => {
             const p = event.detail?.player;
-            if (this.el.readyIdentityNote && p && p.nickname) {
+            if (!this.el.readyIdentityNote) {
+                return;
+            }
+            if (p && p.nickname) {
                 this.el.readyIdentityNote.innerHTML = '';
                 this.el.readyIdentityNote.append('Playing as ');
                 const strong = document.createElement('strong');
                 strong.textContent = String(p.nickname);
                 this.el.readyIdentityNote.append(strong, '. Your score will be saved automatically when the run ends.');
+            } else {
+                this.el.readyIdentityNote.textContent = 'You will be asked for a quick guest nickname before starting so your high score can be saved.';
             }
         }));
 

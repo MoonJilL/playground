@@ -7,6 +7,7 @@ use App\Controllers\Admin\CategoryController as AdminCategoryController;
 use App\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Controllers\Admin\GameController as AdminGameController;
 use App\Controllers\Admin\PlayerController as AdminPlayerController;
+use App\Controllers\Admin\ReviewController as AdminReviewController;
 use App\Controllers\Admin\ScoreController as AdminScoreController;
 use App\Controllers\Api\ScoreApiController;
 use App\Controllers\CategoryController;
@@ -14,6 +15,7 @@ use App\Controllers\GameController;
 use App\Controllers\HomeController;
 use App\Controllers\LeaderboardController;
 use App\Controllers\PlayerController;
+use App\Controllers\ReviewController;
 use App\Helpers\Router;
 
 /** @var Router $router */
@@ -21,6 +23,11 @@ $router->get('/', [HomeController::class, 'index']);
 $router->get('/games', [GameController::class, 'catalog']);
 $router->get('/games/{slug}/play', [GameController::class, 'play']);
 $router->get('/games/{slug}', [GameController::class, 'show']);
+
+// Game Reviews
+$router->post('/games/{slug}/reviews', [ReviewController::class, 'store']);
+$router->post('/games/{slug}/reviews/{id}', [ReviewController::class, 'update']);
+$router->post('/games/{slug}/reviews/{id}/delete', [ReviewController::class, 'destroy']);
 
 // Game Play & Score Submission APIs
 $router->post('/api/play-sessions', [ScoreApiController::class, 'createPlaySession']);
@@ -68,5 +75,10 @@ $router->get('/admin/scores', [AdminScoreController::class, 'index']);
 $router->get('/admin/scores/{id}', [AdminScoreController::class, 'show']);
 $router->post('/admin/scores/{id}/moderate', [AdminScoreController::class, 'moderate']);
 $router->post('/admin/scores/{id}/delete', [AdminScoreController::class, 'destroy']);
+
+$router->get('/admin/reviews', [AdminReviewController::class, 'index']);
+$router->post('/admin/reviews/{id}/hide', [AdminReviewController::class, 'hide']);
+$router->post('/admin/reviews/{id}/restore', [AdminReviewController::class, 'restore']);
+$router->post('/admin/reviews/{id}/delete', [AdminReviewController::class, 'destroy']);
 
 $router->setNotFoundHandler([HomeController::class, 'notFound']);

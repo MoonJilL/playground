@@ -1469,6 +1469,7 @@ function createSpaceSceneClass(deps) {
                 return;
             }
             this.mode = 'dying';
+            bridge.emit('gameplayEnded');
             this.player.body.enable = false;
             this.player.setVelocity(0, 0);
             this.resetKeys();

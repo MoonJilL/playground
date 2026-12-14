@@ -15,11 +15,12 @@ Database dirancang untuk mendukung:
 - Katalog game dan kategori.
 - Penyimpanan skor dan durasi permainan.
 - Global leaderboard dan leaderboard per game.
+- Rating dan ulasan pemain untuk setiap game.
 - Autentikasi administrator dan sesi admin.
 
 ## 2. Database Tables
 
-Database terdiri dari tujuh tabel utama:
+Database terdiri dari sembilan tabel utama:
 
 | Table | Purpose |
 |---|---|
@@ -27,6 +28,8 @@ Database terdiri dari tujuh tabel utama:
 | `categories` | Menyimpan kategori game |
 | `games` | Menyimpan metadata game |
 | `scores` | Menyimpan hasil permainan |
+| `score_submissions` | Menyimpan hasil submission yang committed untuk idempotensi retry |
+| `game_reviews` | Menyimpan rating dan ulasan pemain |
 | `admins` | Menyimpan akun administrator |
 | `admin_sessions` | Menyimpan sesi autentikasi admin |
 | `admin_audit_logs` | Mencatat log audit operasi sensitif admin |
@@ -183,6 +186,59 @@ Rules:
 - Setiap moderasi atau penghapusan skor wajib mencatat baris audit log di dalam transaksi yang sama.
 - Data log bersifat append-only untuk keperluan jejak audit admin.
 
+### 3.8 `game_reviews`
+
+Menyimpan rating dan ulasan pemain untuk game. Satu pemain hanya boleh memiliki satu review per game.
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `game_id` | INT UNSIGNED | Game yang dinilai (`games.id`) |
+| `player_id` | BIGINT UNSIGNED | Pemain penulis review (`players.id`) |
+| `rating` | TINYINT UNSIGNED | Rating bintang 1–5, wajib diisi |
+| `review_text` | VARCHAR(500) NULL | Teks ulasan opsional, maksimal 500 karakter |
+| `is_visible` | TINYINT(1) | Status tampil publik; `0` berarti disembunyikan moderator |
+| `created_at` | DATETIME | Waktu review dibuat (UTC) |
+| `updated_at` | DATETIME | Waktu review terakhir diubah (UTC) |
+
+Rules:
+- Rating wajib berupa bilangan bulat 1–5; teks ulasan opsional dan tidak boleh melebihi 500 karakter.
+- Kombinasi `(game_id, player_id)` unik sehingga satu pemain hanya memiliki satu review per game.
+- Review yang baru dipublikasikan langsung berstatus visible (`is_visible = 1`); moderasi dilakukan setelah publikasi.
+- Review dengan `is_visible = 0` tidak boleh tampil di halaman publik dan tidak dihitung dalam agregat rating.
+- Pemilik review boleh mengubah rating/teks dan menghapus review miliknya, tetapi tidak boleh mengubah `is_visible`; hanya admin yang dapat hide/restore.
+- Moderasi admin (hide/restore/delete) wajib mencatat baris `admin_audit_logs` dalam transaksi yang sama.
+- Hide/restore tidak boleh mengubah `updated_at` agar tidak tampil sebagai edit konten.
+- Agregat rating (`AVG(rating)` dan `COUNT(*)`) dihitung live dari review visible; tidak ada kolom cache agregat pada tabel `games`.
+- Identitas penulis diambil dari cookie token guest yang diverifikasi server; `player_id` dari browser tidak dipercaya.
+
+### 3.9 `score_submissions`
+
+Menyimpan hasil submission yang sudah committed untuk membuat submission `POST /api/scores` idempoten. Tidak menyimpan payload skor mentah lengkap; `payload_hash` mengikat nonce terhadap payload asli.
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `play_nonce` | CHAR(32) | Nonce sesi yang digunakan, unique |
+| `payload_hash` | CHAR(64) | SHA-256 canonical payload; mencegah reuse nonce dengan payload berbeda |
+| `player_id` | BIGINT UNSIGNED | Pemain pemilik session/skor (`players.id`) |
+| `game_id` | INT UNSIGNED | Game session/skor (`games.id`) |
+| `score_id` | BIGINT UNSIGNED | ID skor yang dihasilkan (`scores.id`); sengaja bukan FK agar tombstone idempotensi tidak hilang ketika skor dimoderasi |
+| `response_json` | TEXT | Response JSON submission pertama yang committed, dikembalikan untuk retry |
+| `created_at` | DATETIME | Waktu transaksi submission committed (UTC) |
+
+Payload hash mencakup `player_id`, `game_id`, `game_slug`, `score`, dan `duration_seconds`.
+
+Rules:
+- Insert `scores` dan `score_submissions` terjadi dalam satu transaksi InnoDB.
+- Jika insert gagal atau transaksi rollback sebelum commit, tidak ada reservasi `score_submissions`; retry dapat diproses.
+- Retry nonce yang sama dengan payload identik mengembalikan `response_json` dari submission pertama tanpa insert skor baru, termasuk ketika response pertama hilang.
+- Retry nonce yang sama dengan payload berbeda ditolak; nonce tidak dapat dipakai membuat skor lain.
+- Unique key `uq_score_submissions_nonce` menjadi concurrency guard. Request bersamaan dengan nonce sama hanya boleh commit satu skor; request duplikat memeriksa hasil committed setelah rollback.
+- Nonce `pg_play_sessions` di PHP session tidak dihapus sebelum commit. Nonce session dihapus setelah commit/replay; kondisi sukses tetap one-time.
+- Autentikasi guest, `player_id`, game/session ownership, CSRF, duration/score validation, anti-replay, dan rate limiting tetap berlaku. Retry nonce yang sudah committed dapat replay hasil tanpa meminta rate slot baru.
+- Tidak ada perubahan atau penghapusan data existing.
+
 ## 4. Entity Relationships
 
 ```text
@@ -193,6 +249,12 @@ categories
                  1
                  |
                  |------< scores >------ 1 players
+                 |
+                 |------< game_reviews >------ 1 players
+
+score_submissions >------ 1 players
+score_submissions >------ 1 games
+score_submissions ------> 1 scores  (logical reference; score_id has no FK)
 
 admins
     1
@@ -206,10 +268,15 @@ Relationship:
 - `categories.id` → `games.category_id`
 - `games.id` → `scores.game_id`
 - `players.id` → `scores.player_id`
+- `games.id` → `score_submissions.game_id`
+- `players.id` → `score_submissions.player_id`
+- `scores.id` → `score_submissions.score_id` (logical reference only; no FK)
+- `games.id` → `game_reviews.game_id`
+- `players.id` → `game_reviews.player_id`
 - `admins.id` → `admin_sessions.admin_id`
 - `admins.id` → `admin_audit_logs.admin_id`
 
-Foreign key menggunakan InnoDB. Penghapusan kategori mengatur `games.category_id` menjadi NULL. Penghapusan pemain/admin akan menghapus data turunannya sesuai aturan foreign key. Untuk game yang sudah mempunyai skor, gunakan status nonaktif alih-alih menghapus game.
+Foreign key menggunakan InnoDB. Penghapusan kategori mengatur `games.category_id` menjadi NULL. Penghapusan pemain/admin akan menghapus data turunannya sesuai aturan foreign key. Penghapusan game akan menghapus review terkait (`ON DELETE CASCADE`), sedangkan game yang sudah mempunyai skor sebaiknya dinonaktifkan alih-alih dihapus.
 
 ## 5. Index Strategy
 
@@ -234,6 +301,10 @@ Index disiapkan sesuai `database/schema.sql` untuk query yang sering dipakai:
   - Composite index `idx_scores_player_game_score` pada `(player_id, game_id, score)`.
   - Composite index `idx_scores_game_score_created` pada `(game_id, score, created_at)`.
   - Index `idx_scores_created_at` pada `created_at`.
+- `score_submissions`:
+  - Unique index `uq_score_submissions_nonce` pada `play_nonce`.
+  - Composite index `idx_score_submissions_player_created` pada `(player_id, created_at)`.
+  - Composite index `idx_score_submissions_game_created` pada `(game_id, created_at)`.
 - `admin_sessions`:
   - Unique index `uq_admin_sessions_token_hash` pada `session_token_hash`.
   - Composite index `idx_admin_sessions_admin_expires` pada `(admin_id, expires_at)`.
@@ -242,6 +313,11 @@ Index disiapkan sesuai `database/schema.sql` untuk query yang sering dipakai:
   - Composite index `idx_admin_audit_admin_created` pada `(admin_id, created_at)`.
   - Composite index `idx_admin_audit_entity` pada `(entity_type, entity_id)`.
   - Index `idx_admin_audit_created_at` pada `created_at`.
+- `game_reviews`:
+  - Unique index `uq_game_reviews_game_player` pada `(game_id, player_id)` untuk menegakkan satu review per pemain per game.
+  - Composite index `idx_game_reviews_game_visible_created` pada `(game_id, is_visible, created_at)` untuk daftar review publik dan agregat per game.
+  - Composite index `idx_game_reviews_player_created` pada `(player_id, created_at)`.
+  - Composite index `idx_game_reviews_visible_created` pada `(is_visible, created_at)` untuk tampilan moderasi admin.
 
 Jangan menambahkan index tanpa kebutuhan query yang jelas. Index mempercepat pencarian tertentu, tetapi menambah biaya saat insert/update.
 
@@ -364,13 +440,18 @@ LIMIT 100;
 1. Ketika pemain memulai permainan, backend membuat `play_nonce` sekali pakai dan menyimpan `nonce` beserta waktu mulai di PHP session.
 2. Game selesai di browser.
 3. Frontend mengirim `play_nonce`, game identifier, skor, dan durasi ke endpoint PHP (sementara cookie token guest `HttpOnly` terkirim otomatis oleh browser).
-4. Backend memvalidasi format request, CSRF policy, dan rate limiting untuk submit skor.
+4. Backend memvalidasi format request, CSRF policy, autentikasi guest, `player_id`, `game_slug`, `score`, dan `duration_seconds`.
 5. Backend membaca token guest dari cookie `HttpOnly`, melakukan hash token, dan mencari pemain berdasarkan `guest_token_hash` (memverifikasi kecocokan `player`).
-6. Backend memvalidasi `play_nonce` dan waktu mulai dari PHP session lalu langsung menginvalidasi `nonce` agar hanya dapat digunakan satu kali.
-7. Backend memastikan game tersedia dan aktif.
-8. Backend memvalidasi kewajaran skor dan durasi sesuai aturan game (skor dari frontend tidak dianggap data tepercaya).
-9. Backend menyimpan hasil ke tabel `scores`.
-10. Backend mengembalikan respons berhasil atau error yang aman.
+6. Backend mencari `score_submissions.play_nonce`. Jika submission committed:
+   - payload hash identik mengembalikan `response_json` submission pertama;
+   - payload berbeda ditolak;
+   - tidak ada insert skor baru.
+7. Untuk nonce baru, backend memvalidasi `play_nonce`, game/session ownership, waktu mulai, anti-replay, kewajaran skor/durasi sesuai aturan game, dan rate limiting. Skor frontend tidak dianggap data tepercaya.
+8. Backend memastikan game tersedia dan aktif.
+9. Dalam satu transaksi InnoDB, backend menyimpan `scores` dan `score_submissions` (`payload_hash`, `player_id`, `game_id`, `score_id`, `response_json`, `created_at`, dan `play_nonce`).
+10. Jika insert gagal atau transaksi rollback sebelum commit, tidak ada reservasi `score_submissions`; retry dapat diproses. Jika commit berhasil tetapi response hilang, retry nonce + payload identik mengembalikan hasil sebelumnya.
+11. Nonce di `pg_play_sessions` tidak dihapus sebelum commit; dihapus setelah commit/replay. Request bersamaan dengan nonce sama dilindungi unique key `uq_score_submissions_nonce`.
+12. Backend mengembalikan respons berhasil atau error yang aman.
 
 Jangan menerima `player_id` sebagai satu-satunya bukti identitas. Gunakan token guest dari cookie `HttpOnly` dan `play_nonce` sekali pakai yang diverifikasi server.
 
@@ -382,7 +463,7 @@ Jangan menerima `player_id` sebagai satu-satunya bukti identitas. Gunakan token 
 4. Pilih database tersebut.
 5. Import `database/schema.sql`.
 6. Import `database/seed.sql` untuk data kategori dan game awal.
-7. Periksa apakah keenam tabel sudah terbentuk.
+7. Periksa apakah kesembilan tabel sudah terbentuk. Untuk database yang sudah berjalan, terapkan migrasi di `database/migrations/` secara berurutan sebagai ganti import ulang schema. Phase 4.8 menambahkan `2026-12-11_phase-4.8_game_reviews.sql`; Phase 5.1 menambahkan `2026-12-11_phase-5.1_score_submissions.sql`. Tidak ada data existing yang perlu dihapus atau diubah.
 
 Jangan memasukkan password admin default ke `seed.sql`. Akun admin pertama dibuat menggunakan mekanisme setup token sekali pakai dengan `password_hash()` dan diverifikasi menggunakan `password_verify()`.
 

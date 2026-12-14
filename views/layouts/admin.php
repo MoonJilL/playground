@@ -16,6 +16,7 @@ $navItems = [
     ['label' => 'Categories', 'path' => '/admin/categories', 'exact' => false],
     ['label' => 'Players', 'path' => '/admin/players', 'exact' => false],
     ['label' => 'Scores', 'path' => '/admin/scores', 'exact' => false],
+    ['label' => 'Reviews', 'path' => '/admin/reviews', 'exact' => false],
 ];
 ?>
 <!DOCTYPE html>

@@ -7,10 +7,13 @@ namespace App\Controllers;
 use App\Helpers\PlayerIdentity;
 use App\Models\CategoryModel;
 use App\Models\GameModel;
+use App\Models\ReviewModel;
 use App\Models\ScoreModel;
 
 class GameController extends BaseController
 {
+    private const REVIEWS_PER_PAGE = 10;
+
     /**
      * Render the Game Catalog page (`GET /games`).
      */
@@ -46,6 +49,20 @@ class GameController extends BaseController
         if ($activeCategory === '' && $activeSearch === '') {
             $featuredGames = $gameModel->getActiveFeatured(1);
             $featuredGame = $featuredGames[0] ?? null;
+        }
+
+        $reviewModel = new ReviewModel();
+        $ratingIds = array_map(
+            static fn (array $game): int => (int) ($game['id'] ?? 0),
+            $games
+        );
+        if ($featuredGame !== null) {
+            $ratingIds[] = (int) ($featuredGame['id'] ?? 0);
+        }
+        $ratingSummaries = $reviewModel->getSummariesForGames($ratingIds);
+        $games = $reviewModel->applySummaries($games, $ratingSummaries);
+        if ($featuredGame !== null) {
+            $featuredGame = $reviewModel->applySummaries([$featuredGame], $ratingSummaries)[0];
         }
 
         $activeCategoryName = '';
@@ -108,6 +125,48 @@ class GameController extends BaseController
         $stats = $gameModel->getGameStats($gameId);
         $relatedGames = $gameModel->getRelatedGames($gameId, $categoryId > 0 ? $categoryId : null, 3);
 
+        $reviewModel = new ReviewModel();
+        $ratingSummary = $reviewModel->getSummaryForGame($gameId);
+        $reviewsTotal = $reviewModel->countVisibleReviewsForGame($gameId);
+        $reviewsTotalPages = max(1, (int) ceil($reviewsTotal / self::REVIEWS_PER_PAGE));
+        $requestedReviewsPage = max(1, (int) ($_GET['reviews_page'] ?? 1));
+        $reviewsCurrentPage = min($requestedReviewsPage, $reviewsTotalPages);
+        $reviews = $reviewsTotal > 0
+            ? $reviewModel->getVisibleReviewsForGame(
+                $gameId,
+                self::REVIEWS_PER_PAGE,
+                ($reviewsCurrentPage - 1) * self::REVIEWS_PER_PAGE
+            )
+            : [];
+
+        $currentPlayer = PlayerIdentity::current();
+        $currentPlayerReview = null;
+        if ($currentPlayer !== null) {
+            $currentPlayerReview = $reviewModel->getForPlayerAndGame($gameId, (int) $currentPlayer['id']);
+        }
+
+        $reviewFormData = [
+            'rating' => $currentPlayerReview !== null ? (int) ($currentPlayerReview['rating'] ?? 0) : 0,
+            'review_text' => $currentPlayerReview !== null
+                ? (string) ($currentPlayerReview['review_text'] ?? '')
+                : '',
+        ];
+        $reviewErrors = [];
+        $reviewFormFlash = get_flash('review_form');
+        if (is_array($reviewFormFlash)) {
+            if (isset($reviewFormFlash['errors']) && is_array($reviewFormFlash['errors'])) {
+                $reviewErrors = $reviewFormFlash['errors'];
+            }
+
+            if (isset($reviewFormFlash['old']) && is_array($reviewFormFlash['old'])) {
+                $reviewFormData['rating'] = (int) ($reviewFormFlash['old']['rating'] ?? $reviewFormData['rating']);
+                $reviewFormData['review_text'] = (string) ($reviewFormFlash['old']['review_text'] ?? $reviewFormData['review_text']);
+            }
+        }
+        $reviewNotice = get_flash('review_notice');
+
+        $relatedGames = $reviewModel->decorateGames($relatedGames);
+
         $plainDescription = trim((string) preg_replace(
             '/\s+/',
             ' ',
@@ -133,7 +192,18 @@ class GameController extends BaseController
             'game' => $game,
             'stats' => $stats,
             'relatedGames' => $relatedGames,
+            'ratingSummary' => $ratingSummary,
+            'reviews' => $reviews,
+            'reviewsTotal' => $reviewsTotal,
+            'reviewsCurrentPage' => $reviewsCurrentPage,
+            'reviewsTotalPages' => $reviewsTotalPages,
+            'currentPlayer' => $currentPlayer,
+            'currentPlayerReview' => $currentPlayerReview,
+            'reviewNotice' => $reviewNotice,
+            'reviewFormData' => $reviewFormData,
+            'reviewErrors' => $reviewErrors,
             'pageStyles' => ['css/pages/game-detail.css'],
+            'pageScripts' => ['js/pages/game-reviews.js'],
         ]);
     }
 

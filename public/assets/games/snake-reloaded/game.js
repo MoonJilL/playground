@@ -429,6 +429,7 @@ export function mountGame(host, bridge, context = {}) {
         if (!food && snake.length >= GRID_COLS * GRID_ROWS) {
             running = false;
             isGameOver = true;
+            bridge.emit('gameplayEnded');
             bridge.emit('gameOver', {
                 score,
                 durationSeconds: Math.max(1, Math.round(activePlayMs / 1000)),
@@ -442,6 +443,7 @@ export function mountGame(host, bridge, context = {}) {
     function triggerCrash() {
         running = false;
         isGameOver = true;
+        bridge.emit('gameplayEnded');
         if (!reducedMotion) {
             shakeTimeMs = 260;
             flashAlpha = 0.35;

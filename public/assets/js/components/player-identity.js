@@ -95,6 +95,8 @@ function updatePlayerUI(player) {
     qsa('[data-nickname-input]').forEach((input) => {
         if (hasPlayer && document.activeElement !== input) {
             input.value = String(player.nickname);
+        } else if (!hasPlayer && document.activeElement !== input) {
+            input.value = '';
         }
     });
 
@@ -264,6 +266,10 @@ export function initPlayerIdentity() {
 
     on(document, 'pg:open-nickname-modal', (event) => {
         openNicknameModal(event.detail?.trigger || null);
+    });
+
+    on(document, 'pg:clear-player-identity', () => {
+        updatePlayerUI(null);
     });
 
     if (menuTrigger) {

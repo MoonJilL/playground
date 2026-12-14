@@ -9,6 +9,7 @@ use App\Helpers\PlayerIdentity;
 use App\Models\GameModel;
 use App\Models\PlayerModel;
 use App\Models\ScoreModel;
+use Throwable;
 
 class ScoreApiController extends BaseController
 {
@@ -137,20 +138,6 @@ class ScoreApiController extends BaseController
             json_response(['ok' => false, 'error' => 'Player identity mismatch.'], 403);
         }
 
-        $rate = $this->consumeRateSlot(
-            'pg_score_rl_' . $playerId . '_' . sha1($this->clientIp()),
-            self::SCORE_LIMIT_COUNT,
-            self::SCORE_LIMIT_WINDOW,
-            self::SCORE_COOLDOWN_SECONDS
-        );
-        if (!$rate['allowed']) {
-            json_response([
-                'ok' => false,
-                'error' => 'Score submissions are rate-limited. Please wait a few seconds before submitting again.',
-                'retry_after' => $rate['retry_after'],
-            ], 429);
-        }
-
         $gameSlug = trim((string) ($payload['game_slug'] ?? ''));
         if ($gameSlug === '' || strlen($gameSlug) > 140 || preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $gameSlug) !== 1) {
             json_response(['ok' => false, 'error' => 'Invalid game identifier.'], 422);
@@ -159,43 +146,6 @@ class ScoreApiController extends BaseController
         $nonce = trim((string) ($payload['play_nonce'] ?? ''));
         if (preg_match('/^[a-f0-9]{32}$/', $nonce) !== 1) {
             json_response(['ok' => false, 'error' => 'Invalid play session nonce format.'], 422);
-        }
-
-        start_app_session();
-        $playSessions = isset($_SESSION['pg_play_sessions']) && is_array($_SESSION['pg_play_sessions'])
-            ? $_SESSION['pg_play_sessions']
-            : [];
-
-        if (!isset($playSessions[$nonce]) || !is_array($playSessions[$nonce])) {
-            json_response(['ok' => false, 'error' => 'Play session nonce is missing, invalid, or already used.'], 409);
-        }
-
-        // Atomic single-use consumption before further validation or DB write.
-        $sessionData = $playSessions[$nonce];
-        unset($_SESSION['pg_play_sessions'][$nonce]);
-
-        $now = time();
-        if ((int) ($sessionData['expires_at'] ?? 0) < $now) {
-            json_response(['ok' => false, 'error' => 'Play session nonce has expired. Please start a new run.'], 422);
-        }
-
-        if ((int) ($sessionData['player_id'] ?? 0) !== $playerId) {
-            json_response(['ok' => false, 'error' => 'Play session does not belong to the active guest player.'], 403);
-        }
-
-        if ((string) ($sessionData['slug'] ?? '') !== $gameSlug) {
-            json_response(['ok' => false, 'error' => 'Play session does not match the submitted game.'], 422);
-        }
-
-        $gameModel = new GameModel();
-        $game = $gameModel->getActiveGameBySlug($gameSlug);
-        if ($game === null || resolve_game_entry((string) ($game['game_path'] ?? '')) === null) {
-            json_response(['ok' => false, 'error' => 'Game is currently inactive or unavailable.'], 404);
-        }
-
-        $gameId = (int) $game['id'];
-        if ((int) ($sessionData['game_id'] ?? 0) !== $gameId) {
-            json_response(['ok' => false, 'error' => 'Play session game ID mismatch.'], 422);
         }
 
         $rawDuration = $payload['duration_seconds'] ?? null;
@@ -209,6 +159,65 @@ class ScoreApiController extends BaseController
             json_response(['ok' => false, 'error' => 'Score must be a non-negative integer.'], 422);
         }
         $score = $rawScore;
+
+        $gameModel = new GameModel();
+        $game = $gameModel->getActiveGameBySlug($gameSlug);
+        if ($game === null || resolve_game_entry((string) ($game['game_path'] ?? '')) === null) {
+            json_response(['ok' => false, 'error' => 'Game is currently inactive or unavailable.'], 404);
+        }
+
+        $gameId = (int) $game['id'];
+        $payloadHash = $this->buildScorePayloadHash(
+            $playerId,
+            $gameId,
+            $gameSlug,
+            $score,
+            $durationSeconds
+        );
+
+        $scoreModel = new ScoreModel();
+
+        start_app_session();
+
+        // A committed nonce is checked before session state or rate limiting so
+        // a lost response can safely retry and receive the original result.
+        $existingSubmission = $scoreModel->findScoreSubmission($nonce);
+        if ($existingSubmission !== null) {
+            $this->respondWithCompletedSubmission(
+                $existingSubmission,
+                $payloadHash,
+                $playerId,
+                $gameId,
+                $nonce
+            );
+        }
+
+        $playSessions = isset($_SESSION['pg_play_sessions']) && is_array($_SESSION['pg_play_sessions'])
+            ? $_SESSION['pg_play_sessions']
+            : [];
+
+        if (!isset($playSessions[$nonce]) || !is_array($playSessions[$nonce])) {
+            json_response(['ok' => false, 'error' => 'Play session nonce is missing, invalid, or already used.'], 409);
+        }
+
+        // Do not remove session state until the DB transaction has committed.
+        $sessionData = $playSessions[$nonce];
+        $now = time();
+        if ((int) ($sessionData['expires_at'] ?? 0) < $now) {
+            json_response(['ok' => false, 'error' => 'Play session nonce has expired. Please start a new run.'], 422);
+        }
+
+        if ((int) ($sessionData['player_id'] ?? 0) !== $playerId) {
+            json_response(['ok' => false, 'error' => 'Play session does not belong to the active guest player.'], 403);
+        }
+
+        if ((string) ($sessionData['slug'] ?? '') !== $gameSlug) {
+            json_response(['ok' => false, 'error' => 'Play session does not match the submitted game.'], 422);
+        }
+
+        if ((int) ($sessionData['game_id'] ?? 0) !== $gameId) {
+            json_response(['ok' => false, 'error' => 'Play session game ID mismatch.'], 422);
+        }
 
         $rules = $this->getGameRules($gameSlug);
         $minDuration = max(1, (int) ($rules['min_duration'] ?? 1));
@@ -245,23 +254,130 @@ class ScoreApiController extends BaseController
             ], 422);
         }
 
+        $scoreRateBucket = 'pg_score_rl_' . $playerId . '_' . sha1($this->clientIp());
+        $rate = $this->consumeRateSlot(
+            $scoreRateBucket,
+            self::SCORE_LIMIT_COUNT,
+            self::SCORE_LIMIT_WINDOW,
+            self::SCORE_COOLDOWN_SECONDS
+        );
+        if (!$rate['allowed']) {
+            json_response([
+                'ok' => false,
+                'error' => 'Score submissions are rate-limited. Please wait a few seconds before submitting again.',
+                'retry_after' => $rate['retry_after'],
+            ], 429);
+        }
+
+        try {
+            $result = $scoreModel->insertScoreOnce(
+                $playerId,
+                $gameId,
+                $score,
+                $durationSeconds,
+                $nonce,
+                $payloadHash
+            );
+        } catch (Throwable $e) {
+            $this->releaseRateSlot($scoreRateBucket);
+            throw $e;
+        }
+
+        if (($result['status'] ?? '') !== 'created') {
+            $this->releaseRateSlot($scoreRateBucket);
+        }
+
+        if (($result['status'] ?? '') === 'forbidden') {
+            if (isset($_SESSION['pg_play_sessions'][$nonce])) {
+                unset($_SESSION['pg_play_sessions'][$nonce]);
+            }
+            json_response(['ok' => false, 'error' => 'Play session does not belong to the active guest player.'], 403);
+        }
+
+        if (($result['status'] ?? '') === 'conflict') {
+            if (isset($_SESSION['pg_play_sessions'][$nonce])) {
+                unset($_SESSION['pg_play_sessions'][$nonce]);
+            }
+            json_response(['ok' => false, 'error' => 'Play session nonce was already used for a different payload.'], 409);
+        }
+
+        if (
+            ($result['status'] ?? '') !== 'created'
+            && ($result['status'] ?? '') !== 'replayed'
+        ) {
+            json_response(['ok' => false, 'error' => 'Score submission could not be recorded. Please retry.'], 500);
+        }
+
+        if (isset($_SESSION['pg_play_sessions'][$nonce])) {
+            unset($_SESSION['pg_play_sessions'][$nonce]);
+        }
+
+        if (($result['status'] ?? '') === 'created') {
+            (new PlayerModel())->touchLastSeen($playerId);
+        }
+
+        $response = $result['response'] ?? null;
+        if (!is_array($response)) {
+            json_response(['ok' => false, 'error' => 'Stored score result could not be returned.'], 500);
+        }
+
+        json_response($response, 201);
+    }
+
+    /**
+     * @param array<string, mixed> $submission
+     */
+    private function respondWithCompletedSubmission(
+        array $submission,
+        string $payloadHash,
+        int $playerId,
+        int $gameId,
+        string $nonce
+    ): void {
         $scoreModel = new ScoreModel();
-        $previousBest = $scoreModel->getPlayerBestScore($playerId, $gameId);
-        $scoreId = $scoreModel->insertScore($playerId, $gameId, $score, $durationSeconds);
+        $result = $scoreModel->resultFromCompletedSubmission($submission, $payloadHash, $playerId, $gameId);
 
-        (new PlayerModel())->touchLastSeen($playerId);
+        if (isset($_SESSION['pg_play_sessions'][$nonce])) {
+            unset($_SESSION['pg_play_sessions'][$nonce]);
+        }
 
-        $isNewBest = $previousBest === null || $score > $previousBest;
-        $personalBest = $previousBest === null ? $score : max($previousBest, $score);
+        if (($result['status'] ?? '') === 'forbidden') {
+            json_response(['ok' => false, 'error' => 'Play session does not belong to the active guest player.'], 403);
+        }
 
-        json_response([
-            'ok' => true,
-            'score_id' => $scoreId,
+        if (($result['status'] ?? '') !== 'replayed') {
+            json_response(['ok' => false, 'error' => 'Play session nonce was already used for a different payload.'], 409);
+        }
+
+        $response = $result['response'] ?? null;
+        if (!is_array($response)) {
+            json_response(['ok' => false, 'error' => 'Stored score result could not be returned.'], 500);
+        }
+
+        json_response($response, 201);
+    }
+
+    private function buildScorePayloadHash(
+        int $playerId,
+        int $gameId,
+        string $gameSlug,
+        int $score,
+        int $durationSeconds
+    ): string {
+        $canonicalPayload = [
+            'player_id' => $playerId,
+            'game_id' => $gameId,
+            'game_slug' => $gameSlug,
             'score' => $score,
             'duration_seconds' => $durationSeconds,
-            'is_new_best' => $isNewBest,
-            'personal_best' => $personalBest,
-        ], 201);
+        ];
+
+        $encoded = json_encode(
+            $canonicalPayload,
+            JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        );
+
+        return hash('sha256', $encoded);
     }
 
     /**
@@ -320,6 +436,57 @@ class ScoreApiController extends BaseController
         return $ip !== '' ? $ip : '127.0.0.1';
     }
 
+    private function rateSlotFile(string $bucketKey): string
+    {
+        return rtrim(sys_get_temp_dir(), '/\\')
+            . '/'
+            . preg_replace('/[^a-zA-Z0-9._-]/', '_', $bucketKey)
+            . '.json';
+    }
+
+    /**
+     * Roll back one slot recorded for a submission that did not commit.
+     * Called for replayed/conflicted requests and failed DB inserts.
+     */
+    private function releaseRateSlot(string $bucketKey): void
+    {
+        $file = $this->rateSlotFile($bucketKey);
+        if (!is_file($file)) {
+            return;
+        }
+
+        $raw = @file_get_contents($file);
+        $decoded = is_string($raw) ? json_decode($raw, true) : null;
+        if (!is_array($decoded)) {
+            return;
+        }
+
+        $timestamps = [];
+        foreach ($decoded as $value) {
+            if (is_int($value) || is_numeric($value)) {
+                $timestamps[] = (int) $value;
+            }
+        }
+
+        if (empty($timestamps)) {
+            return;
+        }
+
+        // `consumeRateSlot()` appended this request; remove one occurrence,
+        // preferring the current-second occurrence when concurrent appends exist.
+        $removeIndex = count($timestamps) - 1;
+        $now = time();
+        for ($i = count($timestamps) - 1; $i >= 0; $i--) {
+            if ($timestamps[$i] === $now) {
+                $removeIndex = $i;
+                break;
+            }
+        }
+        unset($timestamps[$removeIndex]);
+
+        @file_put_contents($file, json_encode(array_values($timestamps)), LOCK_EX);
+    }
+
     /**
      * File-based sliding-window + cooldown rate limiter stored in sys_get_temp_dir().
      *
@@ -327,7 +494,7 @@ class ScoreApiController extends BaseController
      */
     private function consumeRateSlot(string $bucketKey, int $maxRequests, int $windowSeconds, int $cooldownSeconds): array
     {
-        $file = rtrim(sys_get_temp_dir(), '/\\') . '/' . preg_replace('/[^a-zA-Z0-9._-]/', '_', $bucketKey) . '.json';
+        $file = $this->rateSlotFile($bucketKey);
         $now = time();
         $cutoff = $now - $windowSeconds;
 
