@@ -129,10 +129,10 @@ export function mountGame(host, bridge, context = {}) {
                     </div>
                 </div>
 
-                <!-- Victory Overlay (Stage 5 cleared before score save) -->
+                <!-- Victory Overlay (all levels cleared before score save) -->
                 <div class="pg-gem__modal-backdrop" data-gem-victory-modal hidden>
                     <div class="pg-gem__modal pg-gem__modal--victory" role="dialog" aria-modal="true" aria-labelledby="pg-gem-victory-title">
-                        <span class="badge badge--secondary">All 5 Levels Cleared</span>
+                        <span class="badge badge--secondary">All ${GEM_LEVEL_COUNT} Levels Cleared</span>
                         <h3 id="pg-gem-victory-title" class="pg-gem__modal-title">Crown Sanctuary Mastered!</h3>
                         <p class="pg-gem__modal-sub">Every puzzle goal cleared. Submitting your final score...</p>
                         <div class="pg-gem__modal-stats">
@@ -1012,7 +1012,11 @@ export function mountGame(host, bridge, context = {}) {
         }
         // Timer ran out with the target already reached: level cleared,
         // bonus score (post-target points + remaining move bonus) awarded.
-        if (state.targetReached) {
+        // The live score is checked as well as the flag: `targetReached` is
+        // only set after the cascade loop settles, so a cascade that crosses
+        // the goal on the same tick the clock expires must still count as
+        // reached instead of failing the level.
+        if (state.targetReached || state.levelScore >= state.level.targetScore) {
             handleLevelCleared(runId);
             return;
         }

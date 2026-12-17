@@ -167,6 +167,10 @@ $buildCatalogUrl = static function (?string $categorySlug, string $sort, string 
                         $cName = (string) $category['name'];
                         $cCount = (int) $category['game_count'];
                         $isCatActive = ($currentCategory === $cSlug);
+                        if ($cCount < 1) {
+                            // Hide categories that only contain gated/inactive games.
+                            continue;
+                        }
                         ?>
                         <a
                             href="<?= e($buildCatalogUrl($cSlug, $currentSort, $currentSearch)) ?>"

@@ -7,7 +7,8 @@ INSERT INTO `categories` (`name`, `slug`, `description`) VALUES
 ('Arcade', 'arcade', 'Quick games focused on reflexes and high scores.'),
 ('Puzzle', 'puzzle', 'Solve challenges using logic and strategy.'),
 ('Action', 'action', 'Fast-paced games that test timing and reaction.'),
-('Quiz', 'quiz', 'Test knowledge with timed questions.');
+('Quiz', 'quiz', 'Test knowledge with timed questions.'),
+('Party', 'party', 'Multiplayer social games for playing together in a room.');
 
 INSERT INTO `games`
 (`category_id`, `title`, `slug`, `description`, `instructions`, `controls`, `thumbnail`, `game_path`, `is_active`, `is_featured`, `sort_order`)
@@ -46,4 +47,12 @@ VALUES
  'Answer timed questions and challenge your knowledge.',
  'Read each question carefully and pick the correct answer before the timer runs out. Faster and consecutive correct answers award bonus points.',
  'Desktop: Click an option or press keys 1-4. Mobile: Tap an answer option.',
- 'public/assets/images/games/brain-battle.webp', 'games/brain-battle/index.php', 1, 0, 6);
+ 'public/assets/images/games/brain-battle.webp', 'games/brain-battle/index.php', 1, 0, 6),
+
+-- Bomb Party stays inactive (is_active = 0) and behind bomb_party.enabled = false
+-- until Phase 4.10 enables both together after QA and hosting measurement.
+((SELECT id FROM categories WHERE slug = 'party'), 'Bomb Party', 'bomb-party',
+ 'Private multiplayer word game: build Indonesian words before the bomb goes off.',
+ 'Create or join a private 6-digit room with 2-8 players. On your turn, type one Indonesian word containing the prompt letters before the bomb timer runs out. Invalid words do not stop the timer. The last player standing wins.',
+ 'Desktop: Type a word and press Enter. Mobile: Tap the input and use the on-screen keyboard.',
+ NULL, 'games/bomb-party/index.php', 0, 0, 7);

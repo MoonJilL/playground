@@ -1,0 +1,55 @@
+{
+    "generated_at": "2026-12-14T18:18:09+00:00",
+    "generator": "tools/build-bomb-party-lexicon.php",
+    "source": "Hunspell: id_ID.dic + id_ID.aff",
+    "source_sha256": {
+        "id_ID.dic": "42cf27a0ba5966eaf72846419200a0318ef4db42066947bd840b140604b3385c",
+        "id_ID.aff": "c625d5b237a489c452cf1f9c666600103e8093667dff89e7030a24217995dc79"
+    },
+    "max_words": 400000,
+    "words": 134025,
+    "prompts": 18252,
+    "active_prompts": 2749,
+    "min_prompt_word_count": 20,
+    "prompt_lengths": [
+        2,
+        3
+    ],
+    "acceptance_words": {
+        "total": 20,
+        "passed": 20,
+        "missing": []
+    },
+    "stats": {
+        "entries_read": 46905,
+        "roots_expandable": 40750,
+        "forms_root": 40274,
+        "forms_prefix": 10890,
+        "forms_suffix": 24023,
+        "forms_prefix_suffix": 58838,
+        "forms_plain_list": 0,
+        "rejected_flags": 9283,
+        "rejected_format": 6155
+    },
+    "files": {
+        "dictionary": [
+            {
+                "file": "bomb_party_dictionary_001.sql",
+                "rows": 90000,
+                "bytes": 1897281
+            },
+            {
+                "file": "bomb_party_dictionary_002.sql",
+                "rows": 44025,
+                "bytes": 934930
+            }
+        ],
+        "prompts": [
+            {
+                "file": "bomb_party_prompts_001.sql",
+                "rows": 18252,
+                "bytes": 248350
+            }
+        ]
+    }
+}

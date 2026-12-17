@@ -17,7 +17,7 @@ DirectoryIndex index.php
     RewriteEngine On
 
     # Block direct HTTP access to internal folders
-    RewriteRule ^(app|config|database|docs|routes|views)(/|$) - [F,L,NC]
+    RewriteRule ^(app|config|database|docs|routes|views|tools)(/|$) - [F,L,NC]
 
     # Block hidden files/directories (except .well-known)
     RewriteRule (^|/)\.(?!well-known/) - [F,L]

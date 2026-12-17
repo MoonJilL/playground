@@ -13,12 +13,3 @@ export function on(target, eventName, handler, options) {
     target.addEventListener(eventName, handler, options);
     return () => target.removeEventListener(eventName, handler, options);
 }
-
-export function delegate(root, eventName, selector, handler) {
-    return on(root, eventName, (event) => {
-        const matched = event.target instanceof Element ? event.target.closest(selector) : null;
-        if (matched && root.contains(matched)) {
-            handler(event, matched);
-        }
-    });
-}

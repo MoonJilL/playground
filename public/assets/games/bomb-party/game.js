@@ -1,0 +1,466 @@
+/**
+ * Bomb Party lobby + arena entry point (Phase 4.9b + 4.9c).
+ */
+
+import { bombPartyApi, createLobbyPoller, newActionId } from './bomb-party-client.js';
+import { createLobbyView, createArenaView } from './bomb-party-view.js';
+import { createTabCoordinator } from './bomb-party-tabs.js';
+
+const root = document.querySelector('[data-bp-root]');
+
+if (root) {
+    initLobby(root);
+}
+
+function initLobby(rootElement) {
+    const view = createLobbyView(rootElement);
+    const arenaView = createArenaView(rootElement);
+    const maxPlayers = Number(rootElement.dataset.maxPlayers) || 8;
+
+    let currentCode = '';
+    let currentState = null;
+    let currentCoordinator = null;
+
+    const hasIdentity = () => Boolean((document.body.dataset.currentPlayerId || '').trim());
+
+    // Multi-tab coordination (Phase 4.9d): one leader tab polls per room, the
+    // rest sync through BroadcastChannel. Fail-safe: if coordination is
+    // unavailable every tab polls as before.
+    const destroyCoordinator = () => {
+        if (currentCoordinator !== null) {
+            currentCoordinator.destroy();
+            currentCoordinator = null;
+        }
+    };
+
+    const bindCoordinator = (code) => {
+        destroyCoordinator();
+        currentCoordinator = createTabCoordinator(code, {
+            onState: (state) => {
+                // A follower tab received the leader's state.
+                applyState(state);
+            },
+            onLeadershipChange: (isLeader) => {
+                if (isLeader) {
+                    // enterRoom() already started an initial poll; only wake a
+                    // poller that the coordinator previously paused, so gaining
+                    // leadership never fires a second request within the 1s
+                    // poll guard.
+                    if (poller.isPaused()) {
+                        poller.resumeNow();
+                    }
+                } else {
+                    poller.pause();
+                }
+            },
+        });
+    };
+
+    const isInArena = (state) => {
+        if (!state || typeof state !== 'object') {
+            return false;
+        }
+        const roomStatus = state.room?.status || '';
+        return roomStatus === 'playing' || Boolean(state.result) || Boolean(state.match);
+    };
+
+    const applyState = (state) => {
+        currentState = state;
+        if (isInArena(state)) {
+            view.hideRoom();
+            arenaView.show();
+            arenaView.renderMatch(state);
+            arenaView.setPollNote('Watching for updates…');
+        } else {
+            arenaView.hide();
+            view.showRoom();
+            view.renderRoom(state);
+            view.setPollNote('Watching for updates…');
+        }
+    };
+
+    const poller = createLobbyPoller({
+        fetchState: (code, sinceVersion) => bombPartyApi.getState(code, sinceVersion),
+        onState: (state) => {
+            applyState(state);
+            // The leader tab shares its poll result with follower tabs.
+            if (currentCoordinator !== null && currentCoordinator.isLeader()) {
+                currentCoordinator.broadcastState(state);
+            }
+        },
+        onUnchanged: (result) => {
+            const seconds = Math.round((Number(result.next_poll_ms) || 4000) / 1000);
+            const note = `No changes. Next check in ~${seconds}s.`;
+            if (isInArena(currentState)) {
+                arenaView.setPollNote(note);
+            } else {
+                view.setPollNote(note);
+            }
+        },
+        onClosed: (result) => {
+            currentCode = '';
+            currentState = null;
+            destroyCoordinator();
+            arenaView.hide();
+            view.showEntry();
+            view.showError(result.error || 'This room is closed.');
+            window.history.replaceState({}, '', window.location.pathname);
+        },
+        onError: (result) => {
+            const note = result.error || 'Connection problem. Retrying…';
+            if (isInArena(currentState)) {
+                arenaView.setPollNote(note);
+            } else {
+                view.setPollNote(note);
+            }
+        },
+    });
+
+    const requireIdentity = () => {
+        if (hasIdentity()) {
+            return true;
+        }
+        view.showError('Set a nickname first.');
+        document.dispatchEvent(new CustomEvent('pg:open-nickname-modal'));
+        return false;
+    };
+
+    const enterRoom = (code) => {
+        currentCode = code;
+        view.showRoom();
+        view.clearError();
+        window.history.replaceState({}, '', `${window.location.pathname}?room=${encodeURIComponent(code)}`);
+        // Start without since_version: the first poll must return the full room
+        // state. Passing the create/join version made the server answer
+        // "unchanged", so the lobby never rendered its players or controls.
+        poller.start(code);
+        // Coordinate with other tabs of this player after the poller exists.
+        bindCoordinator(code);
+    };
+
+    const leaveRoom = async () => {
+        if (view.isBusy('leave')) {
+            return;
+        }
+        view.setBusy('leave', true);
+        try {
+            if (currentCode !== '') {
+                await bombPartyApi.leaveRoom(currentCode);
+            }
+            poller.stop();
+            destroyCoordinator();
+            currentCode = '';
+            currentState = null;
+            arenaView.hide();
+            view.showEntry();
+            window.history.replaceState({}, '', window.location.pathname);
+        } finally {
+            view.setBusy('leave', false);
+        }
+    };
+
+    let submittingWord = false;
+
+    const submitWord = async () => {
+        if (submittingWord || currentCode === '' || !currentState?.match) {
+            return;
+        }
+        const word = arenaView.getWordInputValue();
+        if (word === '') {
+            arenaView.showWordFeedback('Type a word first.', 'error');
+            return;
+        }
+
+        submittingWord = true;
+        arenaView.setSubmitting(true);
+        arenaView.clearWordFeedback();
+        try {
+            const result = await bombPartyApi.submitWord(
+                currentCode,
+                currentState.match.turn_id,
+                word,
+                newActionId()
+            );
+
+            if (result.ok) {
+                arenaView.clearWordInput();
+                arenaView.showWordFeedback(`Accepted: ${result.word}`, 'success');
+                applyState(result);
+                return;
+            }
+
+            arenaView.showWordFeedback(result.error || 'Could not submit the word.', 'error');
+
+            // Expired turns and matches carry the latest state with the error.
+            if (result.state_version !== undefined && result.match !== undefined) {
+                applyState(result);
+            }
+        } finally {
+            submittingWord = false;
+            arenaView.setSubmitting(false);
+        }
+    };
+
+    // ---------------------------------------------------------------
+    // Actions (each guarded against duplicate in-flight requests)
+    // ---------------------------------------------------------------
+    rootElement.querySelector('[data-bp-create]')?.addEventListener('click', async () => {
+        if (view.isBusy('create') || !requireIdentity()) {
+            return;
+        }
+        view.setBusy('create', true);
+        view.clearError();
+        try {
+            const result = await bombPartyApi.createRoom(maxPlayers);
+            if (result.ok) {
+                enterRoom(result.room.code);
+            } else if (result.code === 'ALREADY_IN_ROOM' && result.room_code) {
+                enterRoom(String(result.room_code));
+            } else {
+                view.showError(result.error || 'Could not create a room.');
+            }
+        } finally {
+            view.setBusy('create', false);
+        }
+    });
+
+    rootElement.querySelector('[data-bp-join-form]')?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (view.isBusy('join') || !requireIdentity()) {
+            return;
+        }
+        const code = view.getCodeInputValue();
+        if (!/^\d{6}$/.test(code)) {
+            view.showError('Enter the 6-digit room code.');
+            return;
+        }
+
+        view.setBusy('join', true);
+        view.clearError();
+        try {
+            const result = await bombPartyApi.joinRoom(code);
+            if (result.ok) {
+                view.clearCodeInput();
+                enterRoom(code, result.state_version);
+            } else {
+                view.showError(result.error || 'Could not join the room.');
+            }
+        } finally {
+            view.setBusy('join', false);
+        }
+    });
+
+    rootElement.querySelector('[data-bp-ready]')?.addEventListener('click', async () => {
+        if (view.isBusy('ready') || currentCode === '' || !currentState) {
+            return;
+        }
+        const nextReady = !currentState.you?.ready;
+        view.setBusy('ready', true);
+        try {
+            const result = await bombPartyApi.setReady(currentCode, nextReady);
+            if (result.ok) {
+                if (currentState.you) {
+                    currentState.you.ready = Boolean(result.ready);
+                }
+                view.renderRoom(currentState);
+            } else {
+                view.showError(result.error || 'Could not update ready state.');
+            }
+        } finally {
+            view.setBusy('ready', false);
+        }
+    });
+
+    rootElement.querySelector('[data-bp-start]')?.addEventListener('click', async () => {
+        if (view.isBusy('start') || currentCode === '') {
+            return;
+        }
+        view.setBusy('start', true);
+        view.clearError();
+        try {
+            const result = await bombPartyApi.startMatch(currentCode);
+            if (result.ok) {
+                applyState(result);
+            } else {
+                view.showError(result.error || 'Could not start the match.');
+            }
+        } finally {
+            view.setBusy('start', false);
+        }
+    });
+
+    // Arena actions (Phase 4.9c)
+    rootElement.querySelector('[data-bp-word-form]')?.addEventListener('submit', (event) => {
+        event.preventDefault();
+        submitWord();
+    });
+
+    rootElement.querySelector('[data-bp-arena-leave]')?.addEventListener('click', leaveRoom);
+    rootElement.querySelector('[data-bp-result-leave]')?.addEventListener('click', leaveRoom);
+
+    // Rematch actions (Phase 4.9d)
+    let rematchBusy = false;
+
+    const requestRematch = async () => {
+        if (rematchBusy || currentCode === '') {
+            return;
+        }
+        rematchBusy = true;
+        try {
+            const result = await bombPartyApi.requestRematch(currentCode);
+            if (result.ok) {
+                view.clearError();
+                applyState(result);
+            } else {
+                view.showError(result.error || 'Could not request a rematch.');
+            }
+        } finally {
+            rematchBusy = false;
+        }
+    };
+
+    const declareRematchReady = async () => {
+        if (rematchBusy || currentCode === '' || !currentState?.rematch) {
+            return;
+        }
+        const nextReady = !currentState.rematch.you_ready;
+        rematchBusy = true;
+        try {
+            const result = await bombPartyApi.rematchReady(currentCode, nextReady);
+            if (result.ok) {
+                view.clearError();
+                applyState(result);
+            } else {
+                view.showError(result.error || 'Could not update rematch readiness.');
+            }
+        } finally {
+            rematchBusy = false;
+        }
+    };
+
+    rootElement.querySelector('[data-bp-rematch-request]')?.addEventListener('click', requestRematch);
+    rootElement.querySelector('[data-bp-rematch-ready]')?.addEventListener('click', declareRematchReady);
+
+    // Kick (Phase 4.9d): host-only, lobby-only, delegated from the member lists.
+    let kickBusy = false;
+
+    const handleKick = async (event) => {
+        const button = event.target.closest('[data-bp-kick]');
+        if (!button || kickBusy || currentCode === '') {
+            return;
+        }
+        const targetId = Number(button.getAttribute('data-bp-kick'));
+        if (!Number.isInteger(targetId) || targetId <= 0) {
+            return;
+        }
+        const nickname = button.getAttribute('data-bp-kick-name') || 'this player';
+        if (!window.confirm(`Kick ${nickname} from the room?`)) {
+            return;
+        }
+        kickBusy = true;
+        button.disabled = true;
+        try {
+            const result = await bombPartyApi.kickPlayer(currentCode, targetId);
+            if (result.ok) {
+                view.clearError();
+                applyState(result);
+            } else {
+                view.showError(result.error || 'Could not kick the player.');
+            }
+        } finally {
+            kickBusy = false;
+        }
+    };
+
+    rootElement.querySelector('[data-bp-player-list]')?.addEventListener('click', handleKick);
+    rootElement.querySelector('[data-bp-spectator-list]')?.addEventListener('click', handleKick);
+
+    rootElement.querySelector('[data-bp-close]')?.addEventListener('click', async () => {
+        if (view.isBusy('close') || currentCode === '') {
+            return;
+        }
+        view.setBusy('close', true);
+        try {
+            await bombPartyApi.closeRoom(currentCode);
+            poller.stop();
+            destroyCoordinator();
+            currentCode = '';
+            currentState = null;
+            arenaView.hide();
+            view.showEntry();
+            window.history.replaceState({}, '', window.location.pathname);
+        } finally {
+            view.setBusy('close', false);
+        }
+    });
+
+    rootElement.querySelector('[data-bp-leave]')?.addEventListener('click', leaveRoom);
+    rootElement.querySelector('[data-bp-set-nickname]')?.addEventListener('click', () => {
+        document.dispatchEvent(new CustomEvent('pg:open-nickname-modal'));
+    });
+
+    // ---------------------------------------------------------------
+    // Copy helpers
+    // ---------------------------------------------------------------
+    const copyText = async (text, button) => {
+        if (!text) {
+            return;
+        }
+        const original = button.textContent;
+        try {
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(text);
+            } else {
+                const helper = document.createElement('textarea');
+                helper.value = text;
+                helper.setAttribute('readonly', '');
+                helper.style.position = 'absolute';
+                helper.style.left = '-9999px';
+                document.body.appendChild(helper);
+                helper.select();
+                document.execCommand('copy');
+                document.body.removeChild(helper);
+            }
+            button.textContent = 'Copied!';
+        } catch (_error) {
+            button.textContent = 'Copy failed';
+        }
+        window.setTimeout(() => {
+            button.textContent = original;
+        }, 1400);
+    };
+
+    rootElement.querySelector('[data-bp-copy-code]')?.addEventListener('click', (event) => {
+        copyText(currentCode, event.currentTarget);
+    });
+
+    rootElement.querySelector('[data-bp-copy-link]')?.addEventListener('click', (event) => {
+        const link = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(currentCode)}`;
+        copyText(link, event.currentTarget);
+    });
+
+    // ---------------------------------------------------------------
+    // Lifecycle
+    // ---------------------------------------------------------------
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+            poller.resume();
+        }
+    });
+    window.addEventListener('pagehide', () => poller.stop());
+
+    document.addEventListener('pg:player-updated', (event) => {
+        view.setIdentity(Boolean(event.detail?.player));
+    });
+
+    view.setIdentity(hasIdentity());
+
+    const initialCode = (rootElement.dataset.initialRoom || '').trim();
+    if (initialCode !== '') {
+        if (rootElement.dataset.initialMember === '1' && hasIdentity()) {
+            enterRoom(initialCode);
+        } else {
+            view.setCodeInput(initialCode);
+        }
+    }
+}

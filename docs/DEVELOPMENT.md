@@ -4,6 +4,15 @@
 **Version:** 1.0  
 **Development approach:** Incremental, frontend-first
 
+**Roadmap status (2026-12-14):**
+- Phase 4.1–4.7 selesai.
+- Phase 4.8 Rating & Review terverifikasi dan tidak diubah.
+- Phase 5.1 Score Submission Idempotency terverifikasi (G1/G2).
+- Phase 4.9 Bomb Party Multiplayer: 4.9a (fondasi DB, kamus, prompt, helper, config), 4.9b (room, lobby, API, UI lobby), 4.9c (match engine, arena), dan 4.9d (hardening, rematch, kick) telah diimplementasikan di lokal. Feature flag `bomb_party.enabled` tetap `false` sampai QA dan pengukuran hosting nyata selesai.
+- Phase 4.10 Final Integration & QA: selesai (approved).
+- Urutan kronologis: 4.8 → 5.1 → 4.9 → 4.10. Penomoran lama dipertahankan agar histori dan hasil verifikasi tetap valid.
+- **Stickman Duel tidak termasuk roadmap.** Tidak ada versi real-time, turn-based, server multiplayer, implementasi, atau migrasi untuk game tersebut.
+
 ## 1. Development Environment
 
 Required:
@@ -50,7 +59,9 @@ playground/
 │   ├── PRD.md
 │   ├── DESIGN.md
 │   ├── DEVELOPMENT.md
-│   └── DATABASE.md
+│   ├── DATABASE.md
+│   ├── GAME_DEVELOPMENT.md
+│   └── BOMB_PARTY_ARCHITECTURE.md
 ├── config/
 │   ├── app.php
 │   └── database.php
@@ -83,10 +94,14 @@ playground/
 │       ├── vendor/
 │       ├── images/
 │       ├── fonts/
-│       └── audio/
+│       ├── audio/
+│       └── games/
 └── database/
     ├── schema.sql
-    └── seed.sql
+    ├── seed.sql
+    ├── migrations/
+    ├── seeds/
+    └── data/
 ```
 
 Struktur dapat disesuaikan untuk deployment InfinityFree. Direktori `htdocs` adalah document root publik, sehingga konfigurasi sensitif dan source internal harus dilindungi dari akses langsung. Jangan menganggap folder bernama `public` otomatis menjadi document root.
@@ -134,34 +149,64 @@ Urutan:
 **Expected result:** website dapat dinavigasi dan memiliki tampilan polished sebelum integrasi backend penuh.
 
 ### Phase 4: Game Development
-Urutan yang disarankan beserta engine masing-masing:
-1. Snake Reloaded — Vanilla JS + Canvas.
-2. Brain Battle — Vanilla JS + DOM.
-3. Pixel Jumper — Phaser.js.
-4. Space Defender — Phaser.js.
-5. Gem Match — Vanilla JS + DOM/CSS.
-6. Dungeon Escape — Phaser.js.
 
-Setiap game dirender melalui controller PHP di dalam shared layout serta memiliki entry point, game logic, styles, assets, controls, score system, dan game-over state.
+Enam game single-player dan status roadmap:
+
+| Phase | Scope | Status |
+|---|---|---|
+| 4.1 | Snake Reloaded — Vanilla JS + Canvas | Selesai |
+| 4.2 | Dungeon Escape — Phaser.js | Selesai |
+| 4.3 | Pixel Jumper — Phaser.js | Selesai |
+| 4.4 | Gem Match — Vanilla JS + DOM/CSS | Selesai |
+| 4.5 | Space Defender — Phaser.js | Selesai |
+| 4.6 | Brain Battle — Vanilla JS + DOM | Selesai |
+| 4.7 | Cross-game Fullscreen | Selesai |
+| 4.8 | Rating & Review | Selesai dan terverifikasi |
+| 4.9 | Bomb Party Multiplayer | 4.9a–4.9d diterapkan di lokal (fondasi, room/lobby, match engine, hardening/rematch/kick); feature flag `false` |
+| 4.10 | Final Integration & QA | Selesai (approved) |
+
+Setiap game single-player dirender melalui controller PHP di dalam shared layout serta memiliki entry point, game logic, styles, assets, controls, score system, dan game-over state.
+
+**Bomb Party (Phase 4.9)** adalah game multiplayer turn-based, bukan game single-player ketujuh. Aturannya:
+- Private room dengan kode numerik 6 digit.
+- 2–8 pemain; pemain tereliminasi tetap di room dan dapat melihat pertandingan.
+- Kombinasi huruf, validasi kata bahasa Indonesia, dan jadwal bom server-authoritative yang ditetapkan saat turn dibuat (bukan saat pemain poll).
+- Timeout mengeliminasi pemain; pemain terakhir menang.
+- Menutup tab atau berhenti polling tidak menghentikan bom; pemain tetap tereliminasi pada deadline.
+- Memakai request/response polling ke MySQL, bukan WebSocket/Node.js/cron.
+- Memakai dedicated view dan API, bukan Play Shell/Game Bridge single-player.
+- Arsitektur lengkap: `docs/BOMB_PARTY_ARCHITECTURE.md`.
+
+**Stickman Duel tidak termasuk roadmap.** Tidak ada versi real-time, versi turn-based, server multiplayer khusus, implementasi game, atau migrasi untuk game tersebut. Jangan menambahkan game ini ke katalog, route, schema, asset, atau dokumen roadmap.
 
 ### Phase 5: Backend Integration
-- Buat player identity endpoint dengan cookie token guest `HttpOnly` (`Secure` saat HTTPS aktif, `SameSite=Lax`) dan update nickname pada record `players` yang sama.
-- Implementasikan nickname flow (`localStorage` hanya menyimpan `player_id` dan `nickname` untuk tampilan).
-- Buat endpoint metadata game dan inisialisasi play session (`play_nonce` sekali pakai + waktu mulai di PHP session).
-- Buat score submission endpoint dengan validasi `player`, `game`, `skor`, `durasi`, `play_nonce`, serta rate limiting.
-- Implementasikan leaderboard queries.
-- Implementasikan statistik dan riwayat pemain.
-- Implementasikan mekanisme setup token sekali pakai untuk admin pertama serta admin authentication (`password_hash()` dan `password_verify()`).
-- Implementasikan admin CRUD.
+
+Phase 5.1 (Score Submission Idempotency) selesai dan terverifikasi (G1/G2). Penomoran 5.1 dipertahankan agar histori tetap valid; pekerjaan backend lanjutan setelah 4.10 — Phase 5.2 (Player System) dan Phase 5.4 (Admin Dashboard) — telah selesai dan terverifikasi tanpa perubahan kode. Item berikut adalah lingkup backend yang dipertahankan:
+
+- Player identity endpoint dengan cookie token guest `HttpOnly` (`Secure` saat HTTPS aktif, `SameSite=Lax`) dan update nickname pada record `players` yang sama.
+- Nickname flow (`localStorage` hanya menyimpan `player_id` dan `nickname` untuk tampilan).
+- Endpoint metadata game dan inisialisasi play session (`play_nonce` sekali pakai + waktu mulai di PHP session).
+- Score submission endpoint dengan validasi `player`, `game`, `skor`, `durasi`, `play_nonce`, serta rate limiting.
+- Leaderboard queries.
+- Statistik dan riwayat pemain.
+- Mekanisme setup token sekali pakai untuk admin pertama serta admin authentication (`password_hash()` dan `password_verify()`).
+- Admin CRUD.
 
 ### Phase 6: Testing and Optimization
 - Uji semua routes.
 - Uji nickname flow.
-- Uji score submission.
+- Uji score submission dan idempotency Phase 5.1.
+- Uji review/rating Phase 4.8.
 - Uji leaderboard.
 - Uji kontrol game.
 - Uji tampilan mobile.
-- Optimalkan gambar dan animasi.
+- Uji Bomb Party: create/join room, 2–8 pemain, validasi kata, timeout, eliminasi, spectator, winner, dan polling.
+- Uji timer Bomb Party: jadwal turn tidak berubah oleh poll/submit invalid; pemain yang berhenti poll tetap tereliminasi pada `bomb_deadline_at`.
+- Uji kamus Bomb Party: acceptance list kata turunan, `NOTICE.md`/lisensi, ukuran chunk seed, dan jumlah prompt valid.
+- Uji concurrency Bomb Party: dua submit bersamaan hanya menghasilkan satu kata; timeout tidak terjadi dua kali.
+- Uji rate limit, CSRF, guest identity, dan akses room.
+- Uji budget hosting Bomb Party: hits per match, entry process, MySQL overload, dan perilaku saat tab hidden.
+- Optimalkan gambar, audio, dan animasi.
 - Periksa browser console dan PHP error log.
 - Periksa perlindungan SQL injection, XSS, CSRF, otorisasi, serta blokir akses langsung ke `app/`, `config/`, `database/`, `docs/`, dan file game mentah.
 
@@ -169,11 +214,14 @@ Setiap game dirender melalui controller PHP di dalam shared layout serta memilik
 - Siapkan hosting InfinityFree.
 - Buat database production.
 - Import schema dan seed data (tanpa password admin default di `seed.sql`).
+- Terapkan migrasi Phase 4.8, Phase 5.1, dan Phase 4.9 secara berurutan; jangan import ulang schema pada database yang sudah berisi data.
+- Import kamus dan prompt Bomb Party dari data pack berlisensi; verifikasi `NOTICE.md`, jumlah kata, dan acceptance list kata turunan.
 - Konfigurasikan database credentials.
 - Buat akun admin pertama menggunakan setup token sekali pakai.
 - Upload file project (termasuk library frontend versi dipatok di `public/assets/vendor/`).
 - Lindungi akses langsung ke `app/`, `config/`, `database/`, `docs/`, dan file game mentah di `games/`.
 - Verifikasi routing, rendering game melalui controller PHP, koneksi database, gameplay, dan score submission.
+- Aktifkan Bomb Party dengan feature flag dan cap rendah (`max_active_rooms`, polling interval); monitor hits, entry process, dan MySQL overload sebelum menaikkan batas.
 
 ## 5. Game Integration Contract
 
@@ -189,6 +237,8 @@ Event konseptual:
 
 Website tidak perlu memahami detail internal gameplay. Saat permainan dimulai, backend membuat `play_nonce` sekali pakai dan menyimpan `nonce` beserta waktu mulai di PHP session. Saat `gameOver`, integration layer mengirim hasil permainan ke PHP untuk divalidasi (`player`, `game`, `skor`, `durasi`, dan `play_nonce` satu kali pakai) dengan perlindungan rate limiting.
 
+**Pengecualian Bomb Party (Phase 4.9):** Bomb Party tidak memakai kontrak `play_nonce`/`gameOver`/`POST /api/scores` karena hasilnya adalah state multiplayer, bukan skor run single-player. Bomb Party memakai dedicated view, API `/api/bomb-party/*`, state MySQL, dan polling rendah frekuensi. Kontrak lengkap ada di `docs/BOMB_PARTY_ARCHITECTURE.md`. Jangan memaksa Bomb Party masuk ke Game Bridge atau Play Shell single-player.
+
 ## 6. Player Flow
 
 1. Pengunjung membuka Playground.
@@ -203,6 +253,8 @@ Website tidak perlu memahami detail internal gameplay. Saat permainan dimulai, b
 10. Website menampilkan skor dan leaderboard terbaru.
 
 Jika cookie identitas browser dihapus, identitas guest dapat hilang. Tidak ada pemulihan akun tanpa mekanisme akun atau recovery tambahan.
+
+**Alur Bomb Party (Phase 4.9):** pemain memakai identitas guest yang sama, membuat atau join room 6 digit, lalu bermain turn-based. Tidak ada `play_nonce`, tidak ada `POST /api/scores`; state turn, timer, eliminasi, dan hasil disimpan di tabel `bp_*` dan diakses melalui polling yang dihentikan saat tab hidden atau match selesai. Jika cookie hilang, pemain tidak dapat melanjutkan sebagai pemain yang sama dan dapat masuk sebagai spectator/pemain baru jika room masih lobby.
 
 ## 7. Database Development
 
@@ -222,11 +274,23 @@ Index nickname ditentukan sesuai kebijakan pencarian, bukan sebagai unique ident
 
 Gunakan pagination untuk riwayat skor dan leaderboard jika jumlah data meningkat.
 
+**Bomb Party (Phase 4.9a-4.9d diterapkan di lokal):** tabel additive `bp_rooms`, `bp_room_players`, `bp_matches`, `bp_match_players`, `bp_turns`, `bp_words`, `bp_dictionary`, `bp_prompts`, dan `bp_player_stats` sudah ada di `database/schema.sql` dan diterapkan ke `playground_db` lokal melalui `database/migrations/2026-12-15_phase-4.9a_bomb_party_foundation.sql`; kolom lobby `bp_room_players.ready` ditambahkan oleh `database/migrations/2026-12-15_phase-4.9b_bomb_party_lobby.sql`. Endpoint room/lobby (`/api/bomb-party/rooms*`) dan UI lobby sudah ada di 4.9b. Detail kolom, index, foreign key, dan retensi ada di `docs/BOMB_PARTY_ARCHITECTURE.md`. Match engine (4.9c) dan hardening/rematch/kick (4.9d) telah dibuat, dan feature flag tetap `false`. Jangan mengubah tabel platform existing untuk Bomb Party; skema tetap additive.
+
 ## 8. Deployment Constraints
 
 Production tidak boleh bergantung pada Node.js runtime. Gunakan library frontend dengan versi yang dipatok dan prioritaskan penyimpanan lokal di `public/assets/vendor/` (hindari ketergantungan penuh pada CDN), dengan `Inter` sebagai font utama. PHP menangani operasi server-side, game dirender melalui controller PHP, dan gameplay berjalan di browser.
 
 Pastikan akses langsung ke `app/`, `config/`, `database/`, `docs/`, dan file game mentah di `games/` dilindungi oleh konfigurasi server (`.htaccess`), serta akun admin pertama dibuat menggunakan mekanisme setup token sekali pakai (tanpa password admin default di `seed.sql`).
+
+Bomb Party menambahkan risiko kuota hosting karena polling. Sebelum mengaktifkannya di production:
+
+- Pastikan tidak ada WebSocket, cron, Node.js, atau proses background.
+- Gunakan feature flag dan cap `max_active_rooms` (awal: 2; ceiling 5 hanya setelah pengukuran).
+- Gunakan polling 2 detik untuk pemain aktif, 4 detik untuk pemain menunggu, 4 detik untuk lobby (backoff 8/15 detik), dan 12 detik untuk spectator.
+- Gunakan handoff 5 detik dan network grace 500 ms; jadwal turn ditetapkan server saat turn dibuat, bukan saat pemain poll.
+- Hentikan polling saat tab hidden, koneksi offline, match selesai, atau room ditutup.
+- Ukur hits per match dan entry process failure; turunkan cap atau naikkan interval jika perlu. Ingat bahwa 5 room 4 pemain yang penuh terus-menerus dapat menghabiskan reserve harian dalam ~1 jam.
+- Ingat bahwa 50.000 hits/hari mencakup HTML, CSS, JS, gambar, dan AJAX. Jika limit tercapai, akun offline 24 jam.
 
 Sebelum deployment, verifikasi batas upload, versi PHP/MySQL, aturan file, dan fitur yang didukung oleh hosting.
 
@@ -238,6 +302,7 @@ Task dinyatakan selesai jika:
 - Desktop dan mobile sudah diperiksa.
 - Tidak ada error kritis di console atau PHP.
 - Operasi database terkait sudah diuji.
+- Untuk fitur multiplayer: concurrency, timeout, eliminasi, rate limit, dan polling budget sudah diuji.
 - Fitur lama tetap bekerja.
 - Dokumentasi diperbarui jika arsitektur berubah.
 

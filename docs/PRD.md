@@ -104,6 +104,21 @@ Profil tidak memerlukan avatar upload atau fitur sosial kompleks pada MVP.
 - Pengelolaan pemain.
 - Pengelolaan skor.
 
+### 4.9 Bomb Party Multiplayer (Phase 4.9a–4.9d — Implemented, Gated)
+
+Bomb Party adalah game multiplayer turn-based untuk 2–8 pemain dalam private room. Ini adalah perluasan post-MVP, bukan bagian dari enam game single-player awal.
+
+- Room private dengan kode numerik 6 digit; dibuat oleh host dan dibagikan ke pemain.
+- Pemain bergabung menggunakan identitas guest yang sudah ada; tidak ada registrasi baru.
+- Setiap turn menampilkan kombinasi huruf; pemain harus mengirim kata bahasa Indonesia yang mengandung kombinasi tersebut.
+- Bomb timer dikendalikan server; seluruh jadwal turn (handoff, fuse, deadline) ditetapkan saat turn dibuat dan tidak berubah karena polling.
+- Jika waktu habis, pemain tereliminasi; pemain tereliminasi tetap di room dan dapat melihat pertandingan.
+- Pemain terakhir yang bertahan menjadi pemenang.
+- Hasil dan statistik multiplayer disimpan terpisah dari skor single-player.
+- Komunikasi memakai request/response polling ke PHP + MySQL; tidak memakai WebSocket, Node.js, cron, atau proses background.
+- Polling dibatasi, dihentikan saat tab hidden/match selesai, dan mengikuti budget hosting InfinityFree.
+- Detail arsitektur: `docs/BOMB_PARTY_ARCHITECTURE.md`.
+
 ## 5. Functional Requirements
 
 | ID | Requirement | Priority |
@@ -122,6 +137,12 @@ Profil tidak memerlukan avatar upload atau fitur sosial kompleks pada MVP.
 | FR-12 | Pengelolaan pemain dan skor | Medium |
 | FR-13 | Responsive interface | High |
 | FR-14 | Animasi dan transisi UI | High |
+| FR-15 | Bomb Party private room dengan kode 6 digit | High |
+| FR-16 | Bomb Party 2–8 pemain dan spectator | High |
+| FR-17 | Validasi kata bahasa Indonesia di server | High |
+| FR-18 | Bomb timer dijadwalkan server saat turn dibuat dan timeout elimination | High |
+| FR-19 | Pemenang terakhir bertahan dan statistik multiplayer | Medium |
+| FR-20 | Polling rendah frekuensi dengan budget hosting | High |
 
 ## 6. Non-Functional Requirements
 
@@ -131,6 +152,9 @@ Profil tidak memerlukan avatar upload atau fitur sosial kompleks pada MVP.
 - Gunakan lazy loading untuk media yang belum terlihat.
 - Hindari polling database tanpa kebutuhan.
 - Jangan mengirim posisi karakter ke database setiap frame.
+- Bomb Party memakai polling terbatas (aktif 2 detik, menunggu 4 detik, lobby 4 detik dengan backoff 8/15 detik, spectator 12 detik), berhenti saat tab hidden/match selesai, dan tunduk pada budget hits InfinityFree.
+- Bomb Party memakai handoff 5 detik dan network grace 500 ms; jadwal turn tidak boleh bergantung pada poll pemain.
+- Jangan menambah polling baru di luar kebutuhan multiplayer yang disetujui.
 
 ### Security
 - Gunakan PDO prepared statements.
@@ -141,6 +165,9 @@ Profil tidak memerlukan avatar upload atau fitur sosial kompleks pada MVP.
 - Gunakan `play_nonce` sekali pakai dan waktu mulai yang disimpan di PHP session untuk validasi pengiriman skor.
 - Validasi player, game, skor, durasi, dan nonce di backend serta jangan menganggap skor dari frontend sebagai data tepercaya.
 - Terapkan rate limiting untuk submit skor.
+- Bomb Party: verifikasi guest cookie dan CSRF untuk semua mutasi; rate limit create/join/state/submit; validasi room code, turn ownership, dan kata di server.
+- Bomb Party: timer, prompt, giliran, eliminasi, dan pemenang ditentukan server; client tidak boleh mengirim deadline, skor, atau placement.
+- Bomb Party: kamus tidak dikirim ke client; lookup memakai prepared statement; idempotency key mencegah double-submit.
 - Lindungi akses langsung ke `app/`, `config/`, `database/`, `docs/`, dan file game mentah; game dirender melalui controller PHP.
 - Akun admin pertama dibuat menggunakan mekanisme setup token sekali pakai (tanpa password admin default di `seed.sql`).
 - Password admin disimpan dan diverifikasi menggunakan `password_hash()` dan `password_verify()`.
@@ -150,6 +177,7 @@ Profil tidak memerlukan avatar upload atau fitur sosial kompleks pada MVP.
 - Mendukung browser modern.
 - Layout responsif.
 - Tidak membutuhkan Node.js runtime pada server produksi.
+- Bomb Party memakai request/response polling; tidak membutuhkan WebSocket, SSE, long polling, atau proses background persisten.
 
 ## 7. Technology Stack
 
@@ -160,6 +188,7 @@ Profil tidak memerlukan avatar upload atau fitur sosial kompleks pada MVP.
 | UI Animation | CSS Animation, GSAP (animasi UI global) |
 | Game Engine (Complex 2D) | Phaser.js (*Dungeon Escape*, *Pixel Jumper*, *Space Defender*) |
 | Game Modules (Canvas / DOM) | Vanilla JS + Canvas (*Snake Reloaded*), Vanilla JS + DOM/CSS (*Gem Match*, *Brain Battle*) |
+| Multiplayer Game | Bomb Party — Vanilla JS + DOM/CSS, PHP + MySQL polling |
 | Frontend Libraries | Versi dipatok di `public/assets/vendor/` (tanpa ketergantungan penuh CDN) |
 | Backend | PHP Native |
 | Database | MySQL |
@@ -179,6 +208,8 @@ Tabel inti:
 
 Tabel admin dapat ditambahkan terpisah, misalnya `admins`.
 
+Bomb Party (Phase 4.9a–4.9d, desain tervalidasi dan telah diimplementasikan di lokal) menambahkan tabel `bp_rooms`, `bp_room_players`, `bp_matches`, `bp_match_players`, `bp_turns`, `bp_words`, `bp_dictionary`, `bp_prompts`, dan `bp_player_stats`. Detail ada di `docs/BOMB_PARTY_ARCHITECTURE.md`; skema actual ditambahkan melalui migration additive (`2026-12-15_phase-4.9a/4.9b`, `2026-12-17_phase-4.9d`). Feature flag `bomb_party.enabled` tetap `false` dan game row `is_active = 0` sampai QA serta pengukuran hosting nyata selesai.
+
 Aset game seperti gambar, audio, sprite, CSS, dan JavaScript disimpan sebagai file, bukan BLOB di database.
 
 ## 9. MVP Scope
@@ -195,12 +226,14 @@ Versi pertama mencakup:
 9. Admin dashboard.
 10. Responsive interface dan animasi UI.
 
+**Post-MVP expansion:** Bomb Party Multiplayer adalah Phase 4.9 dan tidak mengubah definisi enam game single-player pada MVP awal. Bomb Party tidak menulis ke `scores` atau memakai `play_nonce`; hasilnya disimpan pada tabel `bp_*` dan ditampilkan sebagai statistik/leaderboard multiplayer terpisah.
+
 ## 10. Development Phases
 
 1. Foundation: project setup, routing, database connection.
 2. UI system: design tokens, komponen, animasi.
 3. Frontend pages: homepage, katalog, detail, leaderboard, profil.
-4. Game development: enam game dibuat bertahap.
+4. Game development: enam game single-player dibuat bertahap; Phase 4.9 Bomb Party multiplayer; Phase 4.10 Final Integration & QA.
 5. Backend integration: player identity, skor, leaderboard, admin.
 6. Testing: fungsi, keamanan, responsivitas, performa.
 7. Deployment: konfigurasi dan pengujian hosting.
@@ -210,8 +243,8 @@ Versi pertama mencakup:
 - Hosting target: InfinityFree.
 - Backend: PHP Native.
 - Tidak mengandalkan Node.js runtime pada production.
-- Tidak mengandalkan WebSocket atau proses background persisten.
-- Multiplayer realtime tidak termasuk MVP.
+- Tidak mengandalkan WebSocket, SSE, long polling, atau proses background persisten.
+- Multiplayer realtime (WebSocket) tidak termasuk MVP. Bomb Party adalah multiplayer turn-based dengan polling terbatas (Phase 4.9), bukan realtime.
 - Gameplay berjalan di browser.
 - Database hanya menyimpan data yang diperlukan.
 
@@ -226,3 +259,10 @@ MVP dinyatakan berhasil jika:
 - Animasi berjalan nyaman.
 - Admin dapat mengelola data utama.
 - Website berjalan di hosting produksi.
+
+**Post-MVP Bomb Party (Phase 4.9):**
+- Dua sampai delapan pemain dapat membuat/join room 6 digit dan menyelesaikan match.
+- Kata divalidasi terhadap kamus bahasa Indonesia di server.
+- Timer, timeout, eliminasi, spectator, dan pemenang konsisten.
+- Polling tidak melampaui budget hosting dan berhenti saat tidak dibutuhkan.
+- Tidak ada regresi pada skor, leaderboard, review, profil, dan admin.

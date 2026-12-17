@@ -40,29 +40,6 @@ class ScoreModel
     }
 
     /**
-     * Record a validated score run in UTC and return its inserted ID.
-     */
-    public function insertScore(int $playerId, int $gameId, int $score, int $durationSeconds): int
-    {
-        $now = gmdate('Y-m-d H:i:s');
-
-        $sql = '
-            INSERT INTO scores (player_id, game_id, score, duration_seconds, created_at)
-            VALUES (:player_id, :game_id, :score, :duration_seconds, :created_at)
-        ';
-
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->bindValue(':player_id', $playerId, PDO::PARAM_INT);
-        $stmt->bindValue(':game_id', $gameId, PDO::PARAM_INT);
-        $stmt->bindValue(':score', max(0, $score), PDO::PARAM_INT);
-        $stmt->bindValue(':duration_seconds', max(0, $durationSeconds), PDO::PARAM_INT);
-        $stmt->bindValue(':created_at', $now, PDO::PARAM_STR);
-        $stmt->execute();
-
-        return (int) $this->pdo->lastInsertId();
-    }
-
-    /**
      * Fetch a committed score submission by its one-time play nonce.
      *
      * @return array<string, mixed>|null

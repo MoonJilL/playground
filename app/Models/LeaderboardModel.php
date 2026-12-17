@@ -75,21 +75,6 @@ class LeaderboardModel
     }
 
     /**
-     * Count distinct players who have at least one score on an active game.
-     */
-    public function countGlobalRankedPlayers(): int
-    {
-        $sql = '
-            SELECT COUNT(DISTINCT s.player_id)
-            FROM scores AS s
-            INNER JOIN games AS g ON g.id = s.game_id
-            WHERE g.is_active = 1
-        ';
-
-        return (int) $this->pdo->query($sql)->fetchColumn();
-    }
-
-    /**
      * Fetch factual summary metrics for the global leaderboard.
      *
      * @return array{ranked_players: int, total_runs: int, active_games: int}
@@ -178,26 +163,6 @@ class LeaderboardModel
         $stmt->execute();
 
         return $stmt->fetchAll();
-    }
-
-    /**
-     * Count distinct players with at least one score on a given active game.
-     */
-    public function countGameRankedPlayers(int $gameId): int
-    {
-        $sql = '
-            SELECT COUNT(DISTINCT s.player_id)
-            FROM scores AS s
-            INNER JOIN games AS g ON g.id = s.game_id
-            WHERE s.game_id = :game_id
-              AND g.is_active = 1
-        ';
-
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->bindValue(':game_id', $gameId, PDO::PARAM_INT);
-        $stmt->execute();
-
-        return (int) $stmt->fetchColumn();
     }
 
     /**

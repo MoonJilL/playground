@@ -272,9 +272,18 @@ class GameController extends BaseController
             $pageStyles[] = $gameRuntime['module_style'];
         }
 
-        $pageScripts = $hasPlayableModule ? ['js/core/game-bridge.js'] : [];
+        $isMultiplayer = (string) ($gameRuntime['engine'] ?? '') === 'multiplayer';
+        $pageScripts = $hasPlayableModule && !$isMultiplayer ? ['js/core/game-bridge.js'] : [];
+        if ($isMultiplayer && !empty($gameRuntime['module_script']) && is_string($gameRuntime['module_script'])) {
+            $pageScripts[] = $gameRuntime['module_script'];
+        }
 
-        $this->render('games/play', [
+        $viewTemplate = 'games/play';
+        if (!empty($gameRuntime['view']) && is_string($gameRuntime['view'])) {
+            $viewTemplate = $gameRuntime['view'];
+        }
+
+        $this->render($viewTemplate, [
             'elementTheme' => 'water',
             'pageTitle' => 'Play ' . (string) $game['title'] . ' — ' . app_config('name'),
             'metaDescription' => 'Play ' . (string) $game['title'] . ' directly in your browser on Playground.',

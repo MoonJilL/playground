@@ -22,6 +22,9 @@ $themeSlug = in_array($requestedTheme, $allowedThemes, true) ? $requestedTheme :
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="<?= e($description) ?>">
+    <?php if (isset($pageRobots) && is_string($pageRobots) && $pageRobots !== ''): ?>
+        <meta name="robots" content="<?= e($pageRobots) ?>">
+    <?php endif; ?>
     <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
     <title><?= e($title) ?></title>
 

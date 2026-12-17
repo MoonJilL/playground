@@ -32,6 +32,19 @@ Seluruh game wajib mematuhi spesifikasi produk dan UI pada:
 
 **Status implementasi:** Snake Reloaded (Phase 4.1), Dungeon Escape (Phase 4.2), Pixel Jumper (Phase 4.3), Gem Match (Phase 4.4), Space Defender (Phase 4.5), dan Brain Battle (Phase 4.6) sudah playable.
 
+### Bomb Party Multiplayer (Phase 4.9a–4.9d — Implemented, Gated)
+
+Bomb Party bukan game single-player ketujuh dan **tidak** memakai Play Shell/Game Bridge score flow. Bomb Party adalah modul multiplayer turn-based dengan:
+
+- Private room 6 digit, 2–8 pemain; pemain tereliminasi tetap di room dan dapat melihat pertandingan.
+- State turn/timer/kata di MySQL; validasi kata di server.
+- Dedicated view `views/games/bomb-party.php` dan API `/api/bomb-party/*`.
+- Polling rendah frekuensi (bukan WebSocket/SSE/long polling) dengan budget hosting: aktif 2 detik, menunggu 4 detik, lobby 4 detik (backoff 8/15 detik), spectator 12 detik.
+- Jadwal turn ditetapkan server saat turn dibuat (handoff 5 detik, fuse 15–28 detik, grace 500 ms); polling tidak boleh memulai atau memperpanjang bom.
+- Tidak menulis ke `scores` atau memakai `play_nonce` pada Phase 4.9a.
+
+Arsitektur lengkap, schema, API, aturan turn, dan checklist ada di `docs/BOMB_PARTY_ARCHITECTURE.md`. Desain telah divalidasi; implementasi 4.9a mengikuti kondisi kamus/lisensi §11.3 dan budget polling §8.3 di dokumen tersebut.
+
 ### Catatan Integrasi Phaser & DOM Game pada Play Shell (Phase 4.2–4.6)
 
 - `game-bridge.js` memanggil `event.preventDefault()` untuk `Arrow*` dan `Space` saat game berstatus `playing` agar halaman tidak menggulir. Phaser `KeyboardManager` mengabaikan event yang sudah `defaultPrevented`, sehingga game Phaser **tidak boleh** hanya mengandalkan `this.input.keyboard.addKeys()` untuk tombol tersebut.
@@ -383,6 +396,7 @@ Dipanggil oleh `PlaygroundGameBridge` tepat satu kali saat event `gameOver`.
 - Tidak mengirim posisi karakter atau state frame-by-frame ke server/database; seluruh simulasi gameplay berjalan 100% di browser.
 - Hanya 2 request API per run (`POST /api/play-sessions` saat mulai dan `POST /api/scores` saat game over).
 - Game loop wajib menggunakan delta-time (`dt` di-clamp maks e.g. `0.05s`) agar kecepatan permainan konsisten di layar 60Hz, 120Hz, maupun tab yang baru dibuka kembali.
+- **Pengecualian Bomb Party:** modul multiplayer memakai polling state (2s aktif / 4s menunggu / 4s lobby dengan backoff 8s/15s / 12s spectator), berhenti saat hidden/finished, dan tidak memakai `play_nonce`/`POST /api/scores`. Jadwal turn ditetapkan server saat turn dibuat (handoff 5s, fuse 15–28s, grace 500ms); polling tidak boleh memulai atau memperpanjang bom. Lihat `docs/BOMB_PARTY_ARCHITECTURE.md`; jangan menambahkan polling serupa ke game single-player.
 
 ### 9.2 Keamanan
 
@@ -426,3 +440,16 @@ Setiap implementasi game di Phase 4 wajib lulus seluruh poin berikut:
 - [ ] `prefers-reduced-motion` terdukung tanpa merusak gameplay.
 - [ ] Regresi halaman Phase 3 (`/`, `/games`, `/games/{slug}`, `/categories`, `/leaderboard`, `/profile`, `/history`, `/admin`) tetap normal.
 - [ ] Database dibersihkan kembali dari data uji QA setelah pengujian selesai.
+
+### E. Bomb Party (Phase 4.9a–4.9d — Implemented, Gated)
+- [ ] Create/join room 6 digit; 2–8 pemain; room penuh menjadi spectator eksternal; pemain tereliminasi tidak memakai slot spectator.
+- [ ] Host start; turn pertama memakai `ready_at = started_at + handoff_ms`; tidak ada aktivasi turn oleh poll.
+- [ ] Kata valid/invalid, prompt containment, kamus, duplikat, dan idempotency.
+- [ ] Timeout mengeliminasi tepat sekali; `eliminated_at = bomb_deadline_at`; turn berikutnya dimulai pada `now`, bukan retroaktif; winner benar.
+- [ ] Pemain yang berhenti poll/menutup tab tetap tereliminasi saat peserta lain poll setelah `hard_deadline_at`.
+- [ ] Dua submit bersamaan hanya menghasilkan satu kata; leave saat giliran tidak membuat match macet.
+- [ ] Match melewati `expires_at` menjadi `abandoned` tanpa winner/stat dan tidak menyisakan turn `active`.
+- [ ] Rate limit, CSRF, guest identity, dan host-only actions.
+- [ ] Polling berhenti saat hidden/finished; budget hits sesuai (4 pemain 6 menit ≈ 620 hits; lobby idle 30 menit ≈ 650).
+- [ ] Kamus: acceptance list kata turunan lulus; `NOTICE.md`/`CHANGES.md`/`COPYING` ada; chunk seed ≤ 2 MB.
+- [ ] Regresi `docs/BOMB_PARTY_ARCHITECTURE.md` Bagian 13 lulus.

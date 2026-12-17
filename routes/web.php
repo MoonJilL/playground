@@ -9,7 +9,9 @@ use App\Controllers\Admin\GameController as AdminGameController;
 use App\Controllers\Admin\PlayerController as AdminPlayerController;
 use App\Controllers\Admin\ReviewController as AdminReviewController;
 use App\Controllers\Admin\ScoreController as AdminScoreController;
+use App\Controllers\Api\BombPartyApiController;
 use App\Controllers\Api\ScoreApiController;
+use App\Controllers\BombPartyController;
 use App\Controllers\CategoryController;
 use App\Controllers\GameController;
 use App\Controllers\HomeController;
@@ -21,6 +23,21 @@ use App\Helpers\Router;
 /** @var Router $router */
 $router->get('/', [HomeController::class, 'index']);
 $router->get('/games', [GameController::class, 'catalog']);
+
+// Bomb Party multiplayer (exact route before the generic /games/{slug}/play)
+$router->get('/games/bomb-party/play', [BombPartyController::class, 'play']);
+$router->post('/api/bomb-party/rooms', [BombPartyApiController::class, 'createRoom']);
+$router->post('/api/bomb-party/rooms/join', [BombPartyApiController::class, 'joinRoom']);
+$router->get('/api/bomb-party/rooms/{code}/state', [BombPartyApiController::class, 'state']);
+$router->post('/api/bomb-party/rooms/{code}/ready', [BombPartyApiController::class, 'ready']);
+$router->post('/api/bomb-party/rooms/{code}/leave', [BombPartyApiController::class, 'leave']);
+$router->post('/api/bomb-party/rooms/{code}/close', [BombPartyApiController::class, 'close']);
+$router->post('/api/bomb-party/rooms/{code}/start', [BombPartyApiController::class, 'start']);
+$router->post('/api/bomb-party/rooms/{code}/word', [BombPartyApiController::class, 'word']);
+$router->post('/api/bomb-party/rooms/{code}/rematch', [BombPartyApiController::class, 'rematch']);
+$router->post('/api/bomb-party/rooms/{code}/rematch/ready', [BombPartyApiController::class, 'rematchReady']);
+$router->post('/api/bomb-party/rooms/{code}/kick', [BombPartyApiController::class, 'kick']);
+
 $router->get('/games/{slug}/play', [GameController::class, 'play']);
 $router->get('/games/{slug}', [GameController::class, 'show']);
 

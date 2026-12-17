@@ -87,6 +87,23 @@ function asset(string $path): string
 }
 
 /**
+ * Return the current request time as a UTC DATETIME(3) string.
+ *
+ * One request uses one time source (`REQUEST_TIME_FLOAT`), so all rows
+ * written by that request share a consistent clock.
+ */
+function request_now_db(): string
+{
+    $requestTime = isset($_SERVER['REQUEST_TIME_FLOAT']) ? (float) $_SERVER['REQUEST_TIME_FLOAT'] : microtime(true);
+    $date = DateTimeImmutable::createFromFormat('U.u', sprintf('%.6F', $requestTime));
+    if ($date === false) {
+        $date = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+    }
+
+    return $date->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.v');
+}
+
+/**
  * Detect whether the current request is over HTTPS.
  */
 function is_https(): bool
