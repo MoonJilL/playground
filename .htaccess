@@ -16,6 +16,14 @@ DirectoryIndex index.php
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
+    # HTTP → HTTPS redirect (Phase 8a).
+    # Only active when HTTPS is not already in use and not on localhost,
+    # to prevent redirect loops during local development.
+    RewriteCond %{HTTPS} off
+    RewriteCond %{HTTP_HOST} !^localhost$ [NC]
+    RewriteCond %{HTTP_HOST} !^127\.0\.0\.1$
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301,NE]
+
     # Block direct HTTP access to internal folders
     RewriteRule ^(app|config|database|docs|routes|views|tools)(/|$) - [F,L,NC]
 
