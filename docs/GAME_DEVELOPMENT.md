@@ -49,6 +49,7 @@ Arsitektur lengkap, schema, API, aturan turn, dan checklist ada di `docs/BOMB_PA
 
 - `game-bridge.js` memanggil `event.preventDefault()` untuk `Arrow*` dan `Space` saat game berstatus `playing` agar halaman tidak menggulir. Phaser `KeyboardManager` mengabaikan event yang sudah `defaultPrevented`, sehingga game Phaser **tidak boleh** hanya mengandalkan `this.input.keyboard.addKeys()` untuk tombol tersebut.
 - Solusi yang dipakai Dungeon Escape dan Pixel Jumper: modul memasang listener `window` `keydown`/`keyup` sendiri untuk pergerakan (`Arrow`/`WASD`) dan aksi/lompat (`Space`/`J`), lalu membersihkan state tombol saat pause, blur, restart, dan shutdown.
+- Dungeon Escape juga menyediakan virtual joystick sentuh (tampil hanya pada perangkat sentuh) dengan pointer capture, dead zone, normalisasi diagonal, dan reset otomatis pada release, blur, visibility hidden, pause, restart, shutdown, serta resize. Keyboard tetap berfungsi sebagai input aditif.
 - Input Phaser tetap aman dipakai untuk tombol yang tidak di-prevent oleh bridge. Jika pola ini dibutuhkan game Phaser berikutnya, ekstrak helper bersama daripada menduplikasi logika.
 - Pixel Jumper memakai stage aspect `16 / 10` (`960×600`) via `aspect_ratio` dan `use_phaser => true` di `games/pixel-jumper/index.php`, serta aset prosedural + Web Audio lokal di `public/assets/games/pixel-jumper/`.
 - Gem Match (Phase 4.4) menggunakan `engine => 'dom'`, `use_phaser => false`, dan `aspect_ratio => '1 / 1'` di `games/gem-match/index.php` dengan board 8×8 Vanilla JS + DOM/SVG + CSS GPU-composited (`translate3d`), Pointer Events terpadu untuk klik/drag/tap/swipe, keyboard navigasi grid, 5 level progresif, Web Audio lokal, serta kalibrasi batas skor `config/games.php` (`max_score=250000`, `max_score_per_second=1000`).
@@ -384,6 +385,7 @@ Dipanggil oleh `PlaygroundGameBridge` tepat satu kali saat event `gameOver`.
 - **Pencegahan Scroll Tidak Disengaja**: Selama state `playing`, cegah `event.preventDefault()` pada tombol navigasi game (`ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`, `Space`) ketika fokus berada di stage game, dan terapkan `touch-action: none` pada area canvas/kontrol sentuh. Untuk game Phaser, tangani tombol yang di-prevent ini dengan listener `window` kustom (lihat catatan integrasi Phaser di Bagian 1).
 - **Mobile & Tablet**:
   - Sediakan kontrol sentuh on-screen yang responsif (D-pad / tombol Aksi / Swipe / Tap langsung) dengan ukuran target sentuh minimal `44×44px`.
+  - Dungeon Escape dan Space Defender memakai virtual joystick multi-touch (tampil hanya pada perangkat sentuh, drag untuk bergerak, lepas untuk berhenti, diagonal dinormalisasi, reset saat blur/visibility/pause/resize, `touch-action: none`). Gem Match memakai tap/drag/swipe pada board; Brain Battle memakai tap pilihan jawaban.
   - Stage game memakai ukuran responsif berbasis container (`aspect-ratio` + CSS/Phaser `Scale.FIT`), menjaga jarak aman agar seluruh stage dan kontrol mobile muat tanpa horizontal overflow (`scrollWidth <= innerWidth`).
 
 ---

@@ -74,17 +74,25 @@ function db(): PDO
         PDO::ATTR_EMULATE_PREPARES => false,
     ];
 
+    // Phase 7: the connection init command already applies the UTC time zone,
+    // so the extra round-trip below was redundant on every request. Keep a
+    // fallback for the (theoretical) case where the driver constant is
+    // unavailable, so the UTC guarantee never depends on it.
+    $initCommandApplied = false;
     if (defined('PDO::MYSQL_ATTR_INIT_COMMAND')) {
         $options[PDO::MYSQL_ATTR_INIT_COMMAND] = sprintf(
             "SET NAMES %s COLLATE %s, time_zone = '+00:00'",
             $cfg['charset'],
             $cfg['collation']
         );
+        $initCommandApplied = true;
     }
 
     try {
         $pdo = new PDO($dsn, $cfg['username'], $cfg['password'], $options);
-        $pdo->exec("SET time_zone = '+00:00'");
+        if (!$initCommandApplied) {
+            $pdo->exec("SET time_zone = '+00:00'");
+        }
     } catch (PDOException $exception) {
         error_log('[Playground DB] Connection error: ' . $exception->getMessage());
         throw new RuntimeException('Unable to connect to the database.');

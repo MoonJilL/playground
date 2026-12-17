@@ -178,6 +178,7 @@ class SpaceHud {
         this.reducedMotion = Boolean(options.reducedMotion);
         this.onInteract = null;
         this.joystickPointerId = null;
+        this.joystickRect = null;
         this.controlsEnabled = false;
         this.moveVector = { x: 0, y: 0, magnitude: 0, active: false };
         this.cleanups = [];
@@ -303,6 +304,7 @@ class SpaceHud {
                 } catch (_error) {
                     // Pointer capture is best-effort on older engines.
                 }
+                this.joystickRect = this.dom.joystickBase.getBoundingClientRect();
                 this.updateJoystickFromEvent(event);
                 if (this.onInteract) {
                     this.onInteract();
@@ -321,6 +323,7 @@ class SpaceHud {
             this.listen(window, 'pointerup', releaseJoystick);
             this.listen(window, 'pointercancel', releaseJoystick);
             this.listen(window, 'blur', () => this.resetJoystick());
+            this.listen(window, 'resize', () => this.resetJoystick());
             this.listen(document, 'visibilitychange', () => {
                 if (document.visibilityState === 'hidden') {
                     this.resetJoystick();
@@ -343,7 +346,7 @@ class SpaceHud {
         if (!this.dom.joystickBase) {
             return;
         }
-        const rect = this.dom.joystickBase.getBoundingClientRect();
+        const rect = this.joystickRect || this.dom.joystickBase.getBoundingClientRect();
         const radius = Math.max(16, Math.min(rect.width, rect.height) * JOYSTICK_TRAVEL_RATIO);
         const centerX = rect.left + rect.width / 2;
         const centerY = rect.top + rect.height / 2;
@@ -371,6 +374,7 @@ class SpaceHud {
 
     resetJoystick() {
         this.joystickPointerId = null;
+        this.joystickRect = null;
         this.moveVector = { x: 0, y: 0, magnitude: 0, active: false };
         if (this.dom.joystick) {
             this.dom.joystick.classList.remove('is-active');

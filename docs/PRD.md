@@ -236,7 +236,9 @@ Versi pertama mencakup:
 4. Game development: enam game single-player dibuat bertahap; Phase 4.9 Bomb Party multiplayer; Phase 4.10 Final Integration & QA.
 5. Backend integration: player identity, skor, leaderboard, admin.
 6. Testing: fungsi, keamanan, responsivitas, performa.
-7. Deployment: konfigurasi dan pengujian hosting.
+7. Performance, UX & Animation: audit dan optimasi berbasis bukti, animation enhancement, serta penyelesaian backlog UX (selesai; laporan ada di `PHASE_7_PERFORMANCE_UX_REPORT.md`).
+8. Deployment: konfigurasi dan pengujian hosting.
+9. Launch readiness: verifikasi akhir produksi dan aktivasi fitur bertahap (belum dimulai).
 
 ## 11. Project Constraints
 

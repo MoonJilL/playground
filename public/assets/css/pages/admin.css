@@ -906,3 +906,39 @@
     padding: 0.35rem 0.6rem;
     font-size: var(--text-caption);
 }
+
+/* Phase 7: light reveal when a moderation disclosure is expanded. The form
+   starts hidden inside <details>, so a short fade/rise makes the appearance
+   legible instead of abrupt. Transform/opacity only, no layout shift. */
+@keyframes pg-admin-detail-reveal {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.admin-action-details[open] > .admin-inline-form {
+    animation: pg-admin-detail-reveal 160ms var(--ease-standard);
+}
+
+/* Phase 7 (resolves the Phase 6.4 Low finding at its real boundary):
+   on the narrowest phones the stacked actions cell is tighter than the
+   desktop min-width, which previously let the reason input run a few pixels
+   under the intentional global `overflow-x: clip`. Letting the form shrink
+   to the available cell width keeps every control reachable without
+   touching the desktop layout. */
+@media (max-width: 360px) {
+    .admin-inline-form {
+        min-width: 0;
+        width: 100%;
+    }
+
+    .admin-action-details {
+        max-width: 100%;
+    }
+}

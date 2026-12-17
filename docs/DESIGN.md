@@ -212,7 +212,9 @@ Admin tidak menggunakan elemental theme publik.
 - Hover/press pada button, chip, card, dan link.
 - Pixel frame, scanline, floating sprite, twinkle, drift, dan particle rise.
 - Input focus transition dan modal fade/scale.
-- Semua animasi dekoratif dimatikan pada `prefers-reduced-motion`.
+- Alert entrance halus (`pg-alert-enter`, fade + translateY 220ms) agar feedback penting terbaca tanpa layout shift.
+- Admin detail reveal saat `<details>` dibuka (`pg-admin-detail-reveal`, transform/opacity 160ms dengan `--ease-standard`).
+- Semua animasi dekoratif dan entrance dimatikan/dipersingkat pada `prefers-reduced-motion` (durasi efektif 0.01ms, scroll otomatis).
 
 ### GSAP
 - Hero entrance bertahap: badge, headline, copy, CTA, meta, visual.

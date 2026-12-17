@@ -326,27 +326,31 @@ class GameModel
      */
     public function getPlatformStats(): array
     {
-        $activeGames = (int) $this->pdo
-            ->query('SELECT COUNT(*) FROM games WHERE is_active = 1')
-            ->fetchColumn();
+        // Phase 7: the four counters are independent scalar aggregates, so they
+        // are collected in a single round-trip instead of four separate
+        // queries. Shared hosting (InfinityFree) charges per request/hit, and
+        // every extra query adds latency on the hottest public route.
+        $sql = '
+            SELECT
+                (SELECT COUNT(*) FROM games WHERE is_active = 1) AS active_games,
+                (SELECT COUNT(*) FROM categories) AS total_categories,
+                (
+                    SELECT COUNT(*)
+                    FROM scores AS s
+                    INNER JOIN games AS g ON g.id = s.game_id
+                    WHERE g.is_active = 1
+                ) AS total_plays,
+                (SELECT COUNT(*) FROM players) AS total_players
+        ';
 
-        $totalCategories = (int) $this->pdo
-            ->query('SELECT COUNT(*) FROM categories')
-            ->fetchColumn();
-
-        $totalPlays = (int) $this->pdo
-            ->query('SELECT COUNT(*) FROM scores AS s INNER JOIN games AS g ON g.id = s.game_id WHERE g.is_active = 1')
-            ->fetchColumn();
-
-        $totalPlayers = (int) $this->pdo
-            ->query('SELECT COUNT(*) FROM players')
-            ->fetchColumn();
+        $row = $this->pdo->query($sql)->fetch();
+        $row = is_array($row) ? $row : [];
 
         return [
-            'active_games' => $activeGames,
-            'total_categories' => $totalCategories,
-            'total_plays' => $totalPlays,
-            'total_players' => $totalPlayers,
+            'active_games' => (int) ($row['active_games'] ?? 0),
+            'total_categories' => (int) ($row['total_categories'] ?? 0),
+            'total_plays' => (int) ($row['total_plays'] ?? 0),
+            'total_players' => (int) ($row['total_players'] ?? 0),
         ];
     }
 }

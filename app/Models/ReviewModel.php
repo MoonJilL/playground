@@ -150,22 +150,6 @@ class ReviewModel
         return $this->applySummaries($games, $this->getSummariesForGames($ids));
     }
 
-    public function countVisibleReviewsForGame(int $gameId): int
-    {
-        $sql = '
-            SELECT COUNT(*)
-            FROM game_reviews
-            WHERE game_id = :game_id
-              AND is_visible = 1
-        ';
-
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->bindValue(':game_id', $gameId, PDO::PARAM_INT);
-        $stmt->execute();
-
-        return (int) $stmt->fetchColumn();
-    }
-
     /**
      * @return array<int, array<string, mixed>>
      */

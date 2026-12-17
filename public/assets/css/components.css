@@ -559,6 +559,18 @@
 /* --------------------------------------------------------------------------
    5. Alerts, Empty State, Skeleton & Modal Foundation
    -------------------------------------------------------------------------- */
+@keyframes pg-alert-enter {
+    from {
+        opacity: 0;
+        transform: translateY(-6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
 .alert {
     display: flex;
     align-items: flex-start;
@@ -569,6 +581,7 @@
     background-color: var(--color-surface);
     font-family: var(--font-sans);
     font-size: var(--text-body-sm);
+    animation: pg-alert-enter 220ms ease-out both;
 }
 
 .alert--info {

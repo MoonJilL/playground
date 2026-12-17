@@ -210,7 +210,14 @@ Phase 5.1 (Score Submission Idempotency) selesai dan terverifikasi (G1/G2). Peno
 - Periksa browser console dan PHP error log.
 - Periksa perlindungan SQL injection, XSS, CSRF, otorisasi, serta blokir akses langsung ke `app/`, `config/`, `database/`, `docs/`, dan file game mentah.
 
-### Phase 7: Deployment
+### Phase 7: Performance, UX & Animation (Completed)
+- Audit dan optimasi performa berbasis bukti pada query backend, lifecycle game, dan render hot path tanpa mengubah skema database, skor, atau gameplay.
+- Animation enhancement yang terarah (alert entrance dan admin detail reveal) dengan tetap menghormati `prefers-reduced-motion`.
+- Penyelesaian backlog UX: verifikasi dan optimasi virtual joystick sentuh Dungeon Escape, perbaikan form mobile `/admin/reviews`, serta rate limiting endpoint identitas pemain.
+- Audit dan optimasi terarah enam game single-player; temuan lanjutan didokumentasikan untuk fase berikutnya.
+- Laporan hasil: `PHASE_7_PERFORMANCE_UX_REPORT.md`.
+
+### Phase 8: Deployment
 - Siapkan hosting InfinityFree.
 - Buat database production.
 - Import schema dan seed data (tanpa password admin default di `seed.sql`).
@@ -222,6 +229,11 @@ Phase 5.1 (Score Submission Idempotency) selesai dan terverifikasi (G1/G2). Peno
 - Lindungi akses langsung ke `app/`, `config/`, `database/`, `docs/`, dan file game mentah di `games/`.
 - Verifikasi routing, rendering game melalui controller PHP, koneksi database, gameplay, dan score submission.
 - Aktifkan Bomb Party dengan feature flag dan cap rendah (`max_active_rooms`, polling interval); monitor hits, entry process, dan MySQL overload sebelum menaikkan batas.
+
+### Phase 9: Launch Readiness (Planned)
+- Verifikasi akhir produksi setelah deployment dan pemantauan awal hosting.
+- Aktivasi fitur secara bertahap hanya setelah hasil pengukuran nyata sesuai batas InfinityFree.
+- Fase ini belum dimulai; seluruh pekerjaan Phase 7 tetap lokal dan belum di-commit/di-deploy.
 
 ## 5. Game Integration Contract
 

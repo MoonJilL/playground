@@ -4,7 +4,9 @@
 .env.*
 !.env.example
 config/local.php
+config/app.local.php
 config/database.local.php
+config/admin-setup.local.php
 config/bomb_party.local.php
 
 # Dependencies and temporary files

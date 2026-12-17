@@ -5,10 +5,34 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Helpers\PlayerIdentity;
+use App\Helpers\RateLimiter;
 use App\Models\PlayerModel;
 
 class PlayerController extends BaseController
 {
+    /**
+     * Phase 7 — identity write budget.
+     *
+     * The guest identity endpoint creates or renames a player record, so it
+     * needs a budget. The limit is deliberately generous for a real player:
+     * onboarding is a single POST, a nickname change is a single POST, and a
+     * Game Bridge identity recovery is also a single POST. Ten writes per
+     * minute per browser session is far above normal use and only trips on
+     * runaway loops.
+     */
+    private const IDENTITY_SESSION_LIMIT = 10;
+    private const IDENTITY_SESSION_WINDOW = 60;
+
+    /**
+     * Phase 7 — per-IP backstop.
+     *
+     * The session bucket is the precise guard; this one only catches scripts
+     * that rotate sessions between requests. It is intentionally high so a
+     * shared proxy IP (InfinityFree / Cloudflare front end) cannot throttle
+     * legitimate onboarding for unrelated visitors.
+     */
+    private const IDENTITY_IP_LIMIT = 120;
+    private const IDENTITY_IP_WINDOW = 60;
     /**
      * Render the Player Profile page (`GET /profile`).
      */
@@ -162,6 +186,35 @@ class PlayerController extends BaseController
         }
 
         $nickname = $validation['nickname'];
+
+        // Phase 7: consume the identity write budget only after CSRF and
+        // nickname validation passed, so rejected requests neither create a
+        // player nor burn a slot, and no write happens once the budget is
+        // exhausted.
+        $rateLimit = $this->consumeIdentityRateLimit();
+        if (!$rateLimit['allowed']) {
+            $retryAfter = (int) $rateLimit['retry_after'];
+            $message = sprintf(
+                'Too many nickname updates. Please wait %d second%s and try again.',
+                $retryAfter,
+                $retryAfter === 1 ? '' : 's'
+            );
+
+            if ($wantsJson) {
+                json_response([
+                    'ok' => false,
+                    'error' => $message,
+                    'retry_after' => $retryAfter,
+                ], 429);
+            }
+
+            set_flash('player_identity', [
+                'type' => 'error',
+                'message' => $message,
+            ]);
+            redirect($redirectTarget);
+        }
+
         $playerModel = new PlayerModel();
         $existingPlayer = PlayerIdentity::current();
 
@@ -220,6 +273,64 @@ class PlayerController extends BaseController
             'message' => $message,
         ]);
         redirect($redirectTarget);
+    }
+
+    /**
+     * Consume one slot from the guest identity write budget.
+     *
+     * Two file-based sliding windows are used, matching the existing
+     * `App\Helpers\RateLimiter` storage approach (no database writes, no
+     * background process, InfinityFree compatible):
+     *  - a per-session window that precisely protects one browser,
+     *  - a per-IP backstop that only catches session-rotating scripts.
+     *
+     * @return array{allowed: bool, retry_after: int}
+     */
+    private function consumeIdentityRateLimit(): array
+    {
+        start_app_session();
+
+        $buckets = [];
+
+        $sessionId = session_id();
+        if (is_string($sessionId) && $sessionId !== '') {
+            $buckets[] = [
+                'pg_identity_rl_s_' . sha1($sessionId),
+                self::IDENTITY_SESSION_LIMIT,
+                self::IDENTITY_SESSION_WINDOW,
+            ];
+        }
+
+        $buckets[] = [
+            'pg_identity_rl_ip_' . sha1($this->clientIp()),
+            self::IDENTITY_IP_LIMIT,
+            self::IDENTITY_IP_WINDOW,
+        ];
+
+        foreach ($buckets as $bucket) {
+            $result = RateLimiter::consume($bucket[0], (int) $bucket[1], (int) $bucket[2], 0);
+            if (!$result['allowed']) {
+                return [
+                    'allowed' => false,
+                    'retry_after' => (int) $result['retry_after'],
+                ];
+            }
+        }
+
+        return ['allowed' => true, 'retry_after' => 0];
+    }
+
+    /**
+     * Resolve the direct client address.
+     *
+     * Proxy headers are deliberately ignored: a spoofable value would let a
+     * caller rotate buckets and bypass the budget.
+     */
+    private function clientIp(): string
+    {
+        $ip = trim((string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+
+        return $ip !== '' ? $ip : '127.0.0.1';
     }
 
     /**

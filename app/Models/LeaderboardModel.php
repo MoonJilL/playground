@@ -81,26 +81,32 @@ class LeaderboardModel
      */
     public function getGlobalSummary(): array
     {
+        // Phase 7: both counters are independent scalar aggregates and are
+        // fetched in one round-trip instead of two separate queries.
         $sql = '
             SELECT
-                COUNT(DISTINCT s.player_id) AS ranked_players,
-                COUNT(s.id) AS total_runs
-            FROM scores AS s
-            INNER JOIN games AS g ON g.id = s.game_id
-            WHERE g.is_active = 1
+                (
+                    SELECT COUNT(DISTINCT s.player_id)
+                    FROM scores AS s
+                    INNER JOIN games AS g ON g.id = s.game_id
+                    WHERE g.is_active = 1
+                ) AS ranked_players,
+                (
+                    SELECT COUNT(*)
+                    FROM scores AS s
+                    INNER JOIN games AS g ON g.id = s.game_id
+                    WHERE g.is_active = 1
+                ) AS total_runs,
+                (SELECT COUNT(*) FROM games WHERE is_active = 1) AS active_games
         ';
 
         $row = $this->pdo->query($sql)->fetch();
         $row = is_array($row) ? $row : [];
 
-        $activeGames = (int) $this->pdo
-            ->query('SELECT COUNT(*) FROM games WHERE is_active = 1')
-            ->fetchColumn();
-
         return [
             'ranked_players' => (int) ($row['ranked_players'] ?? 0),
             'total_runs' => (int) ($row['total_runs'] ?? 0),
-            'active_games' => $activeGames,
+            'active_games' => (int) ($row['active_games'] ?? 0),
         ];
     }
 

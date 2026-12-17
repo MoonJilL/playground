@@ -463,37 +463,113 @@ export function mountGame(host, bridge, context = {}) {
         return true;
     }
 
+    // Cache the last rendered HUD values so the rAF-driven clock only writes
+    // DOM/style when a displayed value actually changes (clock ~1×/s instead
+    // of ~60×/s). Persisting across restarts is safe: DOM already holds the
+    // cached value whenever the cache matches.
+    const hudCache = {
+        levelLabel: null,
+        levelName: null,
+        accent: null,
+        clock: null,
+        timeLow: null,
+        timeZero: null,
+        moves: null,
+        movesLow: null,
+        movesZero: null,
+        goal: null,
+        pct: null,
+        combo: 0,
+        hintDisabled: null,
+        restartDisabled: null,
+    };
+
     function syncHud() {
         const lvl = state.level;
-        el.levelNum.textContent = `Level ${lvl.level} / ${GEM_LEVEL_COUNT}`;
-        el.levelName.textContent = lvl.name;
-        root.style.setProperty('--gem-accent', lvl.accent);
 
-        el.time.textContent = formatClock(state.timeLeftMs);
-        el.timeBox.classList.toggle('is-low', state.timeLeftMs <= 10000 && state.timeLeftMs > 0);
-        el.timeBox.classList.toggle('is-zero', state.timeLeftMs <= 0);
+        const levelLabel = `Level ${lvl.level} / ${GEM_LEVEL_COUNT}`;
+        if (levelLabel !== hudCache.levelLabel) {
+            hudCache.levelLabel = levelLabel;
+            el.levelNum.textContent = levelLabel;
+        }
+        if (lvl.name !== hudCache.levelName) {
+            hudCache.levelName = lvl.name;
+            el.levelName.textContent = lvl.name;
+        }
+        if (lvl.accent !== hudCache.accent) {
+            hudCache.accent = lvl.accent;
+            root.style.setProperty('--gem-accent', lvl.accent);
+        }
 
-        el.moves.textContent = String(state.movesLeft);
-        el.movesBox.classList.toggle('is-low', state.movesLeft <= 5 && state.movesLeft > 0);
-        el.movesBox.classList.toggle('is-zero', state.movesLeft <= 0);
+        const clock = formatClock(state.timeLeftMs);
+        if (clock !== hudCache.clock) {
+            hudCache.clock = clock;
+            el.time.textContent = clock;
+        }
+        const timeLow = state.timeLeftMs <= 10000 && state.timeLeftMs > 0;
+        if (timeLow !== hudCache.timeLow) {
+            hudCache.timeLow = timeLow;
+            el.timeBox.classList.toggle('is-low', timeLow);
+        }
+        const timeZero = state.timeLeftMs <= 0;
+        if (timeZero !== hudCache.timeZero) {
+            hudCache.timeZero = timeZero;
+            el.timeBox.classList.toggle('is-zero', timeZero);
+        }
 
-        el.goal.textContent = `${formatNum(state.levelScore)} / ${formatNum(lvl.targetScore)}`;
+        const moves = String(state.movesLeft);
+        if (moves !== hudCache.moves) {
+            hudCache.moves = moves;
+            el.moves.textContent = moves;
+        }
+        const movesLow = state.movesLeft <= 5 && state.movesLeft > 0;
+        if (movesLow !== hudCache.movesLow) {
+            hudCache.movesLow = movesLow;
+            el.movesBox.classList.toggle('is-low', movesLow);
+        }
+        const movesZero = state.movesLeft <= 0;
+        if (movesZero !== hudCache.movesZero) {
+            hudCache.movesZero = movesZero;
+            el.movesBox.classList.toggle('is-zero', movesZero);
+        }
+
+        const goal = `${formatNum(state.levelScore)} / ${formatNum(lvl.targetScore)}`;
+        if (goal !== hudCache.goal) {
+            hudCache.goal = goal;
+            el.goal.textContent = goal;
+        }
 
         const pct = clamp(Math.round((state.levelScore / Math.max(1, lvl.targetScore)) * 100), 0, 100);
-        el.progressFill.style.width = `${pct}%`;
-        el.progressFill.classList.toggle('is-complete', pct >= 100);
-        el.progressBar.setAttribute('aria-valuenow', String(pct));
+        if (pct !== hudCache.pct) {
+            hudCache.pct = pct;
+            el.progressFill.style.width = `${pct}%`;
+            el.progressFill.classList.toggle('is-complete', pct >= 100);
+            el.progressBar.setAttribute('aria-valuenow', String(pct));
+        }
 
-        if (state.combo > 1) {
-            el.comboBadge.hidden = false;
-            el.comboBadge.textContent = `Cascade ×${state.combo}`;
-        } else {
-            el.comboBadge.hidden = true;
+        const combo = state.combo > 1 ? state.combo : 0;
+        if (combo !== hudCache.combo) {
+            hudCache.combo = combo;
+            if (combo > 1) {
+                el.comboBadge.hidden = false;
+                el.comboBadge.textContent = `Cascade ×${combo}`;
+            } else {
+                el.comboBadge.hidden = true;
+            }
+        }
+
+        const hintDisabled = state.mode !== 'playing';
+        if (hintDisabled !== hudCache.hintDisabled) {
+            hudCache.hintDisabled = hintDisabled;
+            el.hintBtn.disabled = hintDisabled;
         }
 
         const toolsDisabled = state.mode !== 'playing' && state.mode !== 'resolving';
-        el.hintBtn.disabled = state.mode !== 'playing';
-        el.restartAskBtn.disabled = toolsDisabled && state.mode !== 'levelComplete';
+        const restartDisabled = toolsDisabled && state.mode !== 'levelComplete';
+        if (restartDisabled !== hudCache.restartDisabled) {
+            hudCache.restartDisabled = restartDisabled;
+            el.restartAskBtn.disabled = restartDisabled;
+        }
     }
 
     function updateCursorVisual() {

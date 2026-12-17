@@ -215,11 +215,19 @@ export function mountGame(host, bridge, context = {}) {
     let shakeTimeMs = 0;
     let flashAlpha = 0;
     let animClock = 0;
+    let gameOverTimer = null;
+    let bgGrad = null;
+    let bgGradW = 0;
+    let bgGradH = 0;
 
     let touchStartX = null;
     let touchStartY = null;
 
     function resetBoardState() {
+        if (gameOverTimer !== null) {
+            window.clearTimeout(gameOverTimer);
+            gameOverTimer = null;
+        }
         const startY = Math.floor(GRID_ROWS / 2);
         const startX = 6;
 
@@ -455,7 +463,11 @@ export function mountGame(host, bridge, context = {}) {
         }
 
         const durationSeconds = Math.max(1, Math.round(activePlayMs / 1000));
-        window.setTimeout(() => {
+        if (gameOverTimer !== null) {
+            window.clearTimeout(gameOverTimer);
+        }
+        gameOverTimer = window.setTimeout(() => {
+            gameOverTimer = null;
             bridge.emit('gameOver', { score, durationSeconds });
         }, reducedMotion ? 60 : 280);
     }
@@ -500,10 +512,14 @@ export function mountGame(host, bridge, context = {}) {
             ctx.translate((Math.random() - 0.5) * intensity, (Math.random() - 0.5) * intensity);
         }
 
-        // Arena backdrop
-        const bgGrad = ctx.createRadialGradient(width * 0.5, height * 0.4, 20, width * 0.5, height * 0.5, width * 0.75);
-        bgGrad.addColorStop(0, '#1D2140');
-        bgGrad.addColorStop(1, '#121528');
+        // Arena backdrop (gradient cached per canvas size)
+        if (!bgGrad || bgGradW !== width || bgGradH !== height) {
+            bgGrad = ctx.createRadialGradient(width * 0.5, height * 0.4, 20, width * 0.5, height * 0.5, width * 0.75);
+            bgGrad.addColorStop(0, '#1D2140');
+            bgGrad.addColorStop(1, '#121528');
+            bgGradW = width;
+            bgGradH = height;
+        }
         ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, width, height);
 
@@ -867,6 +883,10 @@ export function mountGame(host, bridge, context = {}) {
             audio.setMuted(muted);
         },
         destroy() {
+            if (gameOverTimer !== null) {
+                window.clearTimeout(gameOverTimer);
+                gameOverTimer = null;
+            }
             if (rafId !== null) {
                 window.cancelAnimationFrame(rafId);
                 rafId = null;

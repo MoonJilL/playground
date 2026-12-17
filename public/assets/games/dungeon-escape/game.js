@@ -191,6 +191,7 @@ class DungeonHud {
         this.onInteract = null;
         this.joystickPointerId = null;
         this.joystickEnabled = false;
+        this.joystickRect = null;
         this.joystickVector = { x: 0, y: 0, magnitude: 0, active: false };
         this.cleanups = [];
         this.bannerTimer = 0;
@@ -199,6 +200,7 @@ class DungeonHud {
         this.minimapAt = 0;
         this.dungeon = null;
         this.minimapCtx = null;
+        this.minimapBase = null;
 
         this.buildHearts();
         this.bindControls();
@@ -286,6 +288,7 @@ class DungeonHud {
                 } catch (_error) {
                     // Pointer capture is best-effort on older engines.
                 }
+                this.joystickRect = this.dom.joystickBase.getBoundingClientRect();
                 this.updateJoystickFromEvent(event);
                 if (this.onInteract) {
                     this.onInteract();
@@ -304,6 +307,7 @@ class DungeonHud {
             this.listen(window, 'pointerup', releaseJoystick);
             this.listen(window, 'pointercancel', releaseJoystick);
             this.listen(window, 'blur', () => this.resetJoystick());
+            this.listen(window, 'resize', () => this.resetJoystick());
             this.listen(document, 'visibilitychange', () => {
                 if (document.visibilityState === 'hidden') {
                     this.resetJoystick();
@@ -348,7 +352,7 @@ class DungeonHud {
         if (!this.dom.joystickBase) {
             return;
         }
-        const rect = this.dom.joystickBase.getBoundingClientRect();
+        const rect = this.joystickRect || this.dom.joystickBase.getBoundingClientRect();
         const radius = Math.max(16, Math.min(rect.width, rect.height) * JOYSTICK_TRAVEL_RATIO);
         const centerX = rect.left + rect.width / 2;
         const centerY = rect.top + rect.height / 2;
@@ -376,6 +380,7 @@ class DungeonHud {
 
     resetJoystick() {
         this.joystickPointerId = null;
+        this.joystickRect = null;
         this.joystickVector = { x: 0, y: 0, magnitude: 0, active: false };
         if (this.dom.joystick) {
             this.dom.joystick.classList.remove('is-active');
@@ -433,6 +438,23 @@ class DungeonHud {
         }, 320);
     }
 
+    paintMinimapBase(ctx, dungeon) {
+        const { grid, width, height } = dungeon;
+        ctx.fillStyle = '#070913';
+        ctx.fillRect(0, 0, width * 2, height * 2);
+
+        for (let y = 0; y < height; y += 1) {
+            for (let x = 0; x < width; x += 1) {
+                const tile = grid[y][x];
+                if (tile === TILE.WALL || tile === TILE.WALL_DARK) {
+                    continue;
+                }
+                ctx.fillStyle = tile === TILE.FLOOR_ALT ? '#2c2c4b' : '#232440';
+                ctx.fillRect(x * 2, y * 2, 2, 2);
+            }
+        }
+    }
+
     setMinimap(dungeon) {
         this.dungeon = dungeon;
         this.minimapCtx = this.dom.minimap.getContext('2d');
@@ -440,6 +462,20 @@ class DungeonHud {
         this.dom.minimap.height = dungeon.height * 2;
         if (this.minimapCtx) {
             this.minimapCtx.imageSmoothingEnabled = false;
+        }
+
+        // Static map tiles never change between frames, so paint them once per
+        // dungeon into an offscreen canvas. Only markers are redrawn live.
+        const base = document.createElement('canvas');
+        base.width = dungeon.width * 2;
+        base.height = dungeon.height * 2;
+        const baseCtx = base.getContext('2d');
+        if (baseCtx) {
+            baseCtx.imageSmoothingEnabled = false;
+            this.paintMinimapBase(baseCtx, dungeon);
+            this.minimapBase = base;
+        } else {
+            this.minimapBase = null;
         }
         this.minimapAt = 0;
     }
@@ -456,20 +492,11 @@ class DungeonHud {
         this.minimapAt = now;
 
         const ctx = this.minimapCtx;
-        const { grid, width, height, key, exit } = this.dungeon;
-        ctx.clearRect(0, 0, width * 2, height * 2);
-        ctx.fillStyle = '#070913';
-        ctx.fillRect(0, 0, width * 2, height * 2);
-
-        for (let y = 0; y < height; y += 1) {
-            for (let x = 0; x < width; x += 1) {
-                const tile = grid[y][x];
-                if (tile === TILE.WALL || tile === TILE.WALL_DARK) {
-                    continue;
-                }
-                ctx.fillStyle = tile === TILE.FLOOR_ALT ? '#2c2c4b' : '#232440';
-                ctx.fillRect(x * 2, y * 2, 2, 2);
-            }
+        const { width, height, key, exit } = this.dungeon;
+        if (this.minimapBase) {
+            ctx.drawImage(this.minimapBase, 0, 0);
+        } else {
+            this.paintMinimapBase(ctx, this.dungeon);
         }
 
         if (!hasKey) {

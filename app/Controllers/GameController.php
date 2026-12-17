@@ -127,7 +127,10 @@ class GameController extends BaseController
 
         $reviewModel = new ReviewModel();
         $ratingSummary = $reviewModel->getSummaryForGame($gameId);
-        $reviewsTotal = $reviewModel->countVisibleReviewsForGame($gameId);
+        // Phase 7: getSummaryForGame() already counts the visible reviews for
+        // this game with the exact same WHERE clause, so a second COUNT query
+        // was redundant. Reuse the summary counter instead of re-querying.
+        $reviewsTotal = (int) ($ratingSummary['rating_count'] ?? 0);
         $reviewsTotalPages = max(1, (int) ceil($reviewsTotal / self::REVIEWS_PER_PAGE));
         $requestedReviewsPage = max(1, (int) ($_GET['reviews_page'] ?? 1));
         $reviewsCurrentPage = min($requestedReviewsPage, $reviewsTotalPages);
