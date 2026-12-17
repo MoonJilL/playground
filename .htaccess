@@ -16,12 +16,25 @@ DirectoryIndex index.php
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # HTTP → HTTPS redirect (Phase 8a).
-    # Only active when HTTPS is not already in use and not on localhost,
-    # to prevent redirect loops during local development.
+    # HTTP → HTTPS redirect (Phase 8a, hardened in Phase 8b-3).
+    #
+    # Redirect only when NO signal proves the request is already secure:
+    #   %{HTTPS}                   set by mod_ssl / hosting for direct TLS
+    #   %{SERVER_PORT}             server-side fact, not client-controllable
+    #   %{HTTP:X-Forwarded-Proto}  set by the InfinityFree edge proxy; confirmed
+    #                              by the Phase 8b-1 hosting preflight
+    #                              (X-Forwarded-Proto=https)
+    #
+    # Each extra condition can only SUPPRESS the redirect, never create one, so a
+    # TLS-terminating reverse proxy cannot cause a redirect loop. A forged
+    # X-Forwarded-Proto header can only suppress the redirect for the client that
+    # sends it: it never changes the redirect target and never exposes another
+    # user's session.
     RewriteCond %{HTTPS} off
-    RewriteCond %{HTTP_HOST} !^localhost$ [NC]
-    RewriteCond %{HTTP_HOST} !^127\.0\.0\.1$
+    RewriteCond %{SERVER_PORT} !^443$
+    RewriteCond %{HTTP:X-Forwarded-Proto} !^https$ [NC]
+    RewriteCond %{HTTP_HOST} !^localhost(:\d+)?$ [NC]
+    RewriteCond %{HTTP_HOST} !^127\.0\.0\.1(:\d+)?$
     RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301,NE]
 
     # Block direct HTTP access to internal folders
