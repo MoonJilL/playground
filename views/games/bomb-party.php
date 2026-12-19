@@ -25,6 +25,7 @@ $maxPlayers = BombPartyAccess::maxPlayersPerRoom();
 $startingLives = BombPartyConfig::startingLives();
 $roomLanguages = [
     'id' => 'Indonesian',
+    'en' => 'English',
 ];
 ?>
 

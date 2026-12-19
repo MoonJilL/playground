@@ -158,8 +158,6 @@ function initLobby(rootElement) {
         }
         view.setBusy('leave', true);
         try {
-        view.setBusy('leave', true);
-        try {
             if (currentCode !== '') {
                 await bombPartyApi.leaveRoom(currentCode);
             }

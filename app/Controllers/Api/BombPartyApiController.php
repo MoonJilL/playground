@@ -60,10 +60,7 @@ class BombPartyApiController extends BaseController
         $language = 'id';
         if (array_key_exists('language', $payload)) {
             $rawLang = (string) $payload['language'];
-            // Indonesian-only deployment: English (placeholder dictionary) is
-            // intentionally disabled until a fully licensed English dictionary
-            // is available. Only 'id' is accepted.
-            if ($rawLang === 'id') {
+            if ($rawLang === 'id' || $rawLang === 'en') {
                 $language = $rawLang;
             }
         }
@@ -457,6 +454,15 @@ class BombPartyApiController extends BaseController
                 ]);
                 break;
             case 'started':
+                break;
+            case 'language_insufficient':
+                $this->fail(
+                    'LANGUAGE_INSUFFICIENT',
+                    'Not enough prompts or words for the selected language.',
+                    422,
+                    0,
+                    ['language' => (string) ($result['language'] ?? '')]
+                );
                 break;
             default:
                 $this->fail('START_FAILED', 'Could not start the match.', 500);

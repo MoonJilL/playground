@@ -135,6 +135,21 @@ class BombPartyMatchModel
                 return ['status' => 'room_closed'];
             }
 
+            // Language safety: ensure the room's language has enough active
+            // prompts to start a match. Prevents starting a match with an
+            // empty or insufficient dictionary/prompt set.
+            $minPromptWords = (int) BombPartyConfig::get('lexicon.min_prompt_word_count', 30);
+            $language = (string) ($room['language'] ?? 'id');
+            $promptStmt = $this->pdo->prepare(
+                'SELECT COUNT(*) FROM bp_prompts
+                 WHERE is_active = 1 AND word_count >= ? AND language = ?'
+            );
+            $promptStmt->execute([$minPromptWords, $language]);
+            $activePromptCount = (int) $promptStmt->fetchColumn();
+            if ($activePromptCount < $minPromptWords) {
+                return ['status' => 'language_insufficient', 'language' => $language];
+            }
+
             $members = $this->activePlayers((int) $room['id']);
             $count = count($members);
             $min = (int) BombPartyConfig::get('limits.min_players_to_start', 2);
@@ -768,7 +783,7 @@ class BombPartyMatchModel
             }
         }
 
-        $settings = $this->settingsSnapshot();
+        $settings = $this->settingsSnapshot($room);
         $expiresAt = BombPartyClock::addSeconds($now, (int) BombPartyConfig::get('match.max_match_seconds', 900));
 
         $stmt = $this->pdo->prepare(
