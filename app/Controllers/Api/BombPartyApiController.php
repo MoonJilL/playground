@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Controllers\Api;
 
 use App\Controllers\BaseController;
+use App\Helpers\BombPartyAccess;
 use App\Helpers\BombPartyConfig;
 use App\Helpers\PlayerIdentity;
 use App\Helpers\RateLimiter;
 use App\Models\BombPartyMatchModel;
 use App\Models\BombPartyRoomModel;
+use App\Models\GameModel;
 
 /**
  * Bomb Party room, lobby, match, rematch and kick API (Phase 4.9b–4.9d).
@@ -37,18 +39,33 @@ class BombPartyApiController extends BaseController
 
     public function createRoom(): void
     {
-        $this->requireEnabled();
+        $this->requireAvailable();
         $payload = $this->readJsonPayload();
         $this->requireCsrf($payload);
-        $player = $this->requireGuest();
+        $player = $this->requireAccess();
 
-        $maxPlayers = 8;
+        $maxPlayers = BombPartyAccess::maxPlayersPerRoom();
         if (array_key_exists('max_players', $payload)) {
             $raw = $payload['max_players'];
-            if (!is_int($raw) || $raw < 2 || $raw > 8) {
-                $this->fail('INVALID_MAX_PLAYERS', 'max_players must be an integer between 2 and 8.', 422);
+            if (!is_int($raw) || $raw < 2 || $raw > $maxPlayers) {
+                $this->fail(
+                    'INVALID_MAX_PLAYERS',
+                    sprintf('max_players must be an integer between 2 and %d.', $maxPlayers),
+                    422
+                );
             }
             $maxPlayers = $raw;
+        }
+
+        $language = 'id';
+        if (array_key_exists('language', $payload)) {
+            $rawLang = (string) $payload['language'];
+            // Indonesian-only deployment: English (placeholder dictionary) is
+            // intentionally disabled until a fully licensed English dictionary
+            // is available. Only 'id' is accepted.
+            if ($rawLang === 'id') {
+                $language = $rawLang;
+            }
         }
 
         $playerId = (int) $player['id'];
@@ -60,7 +77,13 @@ class BombPartyApiController extends BaseController
 
         $now = request_now_db();
         $model = new BombPartyRoomModel();
-        $result = $model->createRoom($playerId, $maxPlayers, $now);
+        $result = $model->createRoom(
+            $playerId,
+            $maxPlayers,
+            $now,
+            BombPartyAccess::maxActiveRooms(),
+            $language
+        );
 
         if ($result['status'] === 'already_in_room') {
             $this->fail('ALREADY_IN_ROOM', 'You are already in an active room. Leave it first.', 409, 0, [
@@ -70,6 +93,14 @@ class BombPartyApiController extends BaseController
 
         if ($result['status'] === 'player_missing') {
             $this->fail('GUEST_IDENTITY_REQUIRED', 'Set a nickname first.', 401);
+        }
+
+        if ($result['status'] === 'room_cap_reached') {
+            $this->fail('ROOM_CAP_REACHED', 'Bomb Party is at capacity. Please try again later.', 503);
+        }
+
+        if ($result['status'] === 'room_cap_unavailable') {
+            $this->fail('ROOM_CAP_UNAVAILABLE', 'Bomb Party is temporarily unavailable.', 503);
         }
 
         if ($result['status'] !== 'created') {
@@ -93,10 +124,10 @@ class BombPartyApiController extends BaseController
 
     public function joinRoom(): void
     {
-        $this->requireEnabled();
+        $this->requireAvailable();
         $payload = $this->readJsonPayload();
         $this->requireCsrf($payload);
-        $player = $this->requireGuest();
+        $player = $this->requireAccess();
 
         $code = $this->validRoomCode($payload['code'] ?? null);
 
@@ -151,12 +182,39 @@ class BombPartyApiController extends BaseController
     }
 
     /**
+     * List public waiting rooms that can accept players (GET /api/bomb-party/rooms/list).
+     */
+    public function listRooms(): void
+    {
+        $this->requireAvailable();
+        $player = $this->requireAccess();
+
+        $this->rateLimit(
+            'bp_list_' . sha1($this->clientIp()),
+            (int) BombPartyConfig::get('rate_limits.list_per_minute', 30),
+            60
+        );
+
+        $rawLimit = isset($_GET['limit']) ? (string) $_GET['limit'] : '';
+        $limit = preg_match('/^\d{1,3}$/', $rawLimit) === 1 ? (int) $rawLimit : 20;
+        $limit = max(1, min(50, $limit));
+
+        $model = new BombPartyRoomModel();
+        $rooms = $model->listWaitingRooms($limit);
+
+        $this->respond([
+            'ok' => true,
+            'rooms' => $rooms,
+        ]);
+    }
+
+    /**
      * @param array<string, string> $params
      */
     public function state(array $params): void
     {
-        $this->requireEnabled();
-        $player = $this->requireGuest();
+        $this->requireAvailable();
+        $player = $this->requireAccess();
         $code = $this->validRoomCode($params['code'] ?? null);
 
         $sinceVersion = null;
@@ -220,10 +278,10 @@ class BombPartyApiController extends BaseController
      */
     public function ready(array $params): void
     {
-        $this->requireEnabled();
+        $this->requireAvailable();
         $payload = $this->readJsonPayload();
         $this->requireCsrf($payload);
-        $player = $this->requireGuest();
+        $player = $this->requireAccess();
         $code = $this->validRoomCode($params['code'] ?? null);
 
         if (!array_key_exists('ready', $payload) || !is_bool($payload['ready'])) {
@@ -271,10 +329,10 @@ class BombPartyApiController extends BaseController
      */
     public function leave(array $params): void
     {
-        $this->requireEnabled();
+        $this->requireAvailable();
         $payload = $this->readJsonPayload();
         $this->requireCsrf($payload);
-        $player = $this->requireGuest();
+        $player = $this->requireAccess();
         $code = $this->validRoomCode($params['code'] ?? null);
         $playerId = (int) $player['id'];
 
@@ -309,10 +367,10 @@ class BombPartyApiController extends BaseController
      */
     public function close(array $params): void
     {
-        $this->requireEnabled();
+        $this->requireAvailable();
         $payload = $this->readJsonPayload();
         $this->requireCsrf($payload);
-        $player = $this->requireGuest();
+        $player = $this->requireAccess();
         $code = $this->validRoomCode($params['code'] ?? null);
         $playerId = (int) $player['id'];
 
@@ -358,10 +416,10 @@ class BombPartyApiController extends BaseController
      */
     public function start(array $params): void
     {
-        $this->requireEnabled();
+        $this->requireAvailable();
         $payload = $this->readJsonPayload();
         $this->requireCsrf($payload);
-        $player = $this->requireGuest();
+        $player = $this->requireAccess();
         $code = $this->validRoomCode($params['code'] ?? null);
         $playerId = (int) $player['id'];
 
@@ -420,10 +478,10 @@ class BombPartyApiController extends BaseController
      */
     public function word(array $params): void
     {
-        $this->requireEnabled();
+        $this->requireAvailable();
         $payload = $this->readJsonPayload();
         $this->requireCsrf($payload);
-        $player = $this->requireGuest();
+        $player = $this->requireAccess();
         $code = $this->validRoomCode($params['code'] ?? null);
         $playerId = (int) $player['id'];
 
@@ -478,7 +536,9 @@ class BombPartyApiController extends BaseController
                 $this->fail('TURN_NOT_FOUND', 'That turn does not belong to this match.', 404);
                 break;
             case 'turn_not_started':
-                $this->fail('TURN_NOT_STARTED', 'That turn is not active yet.', 409);
+                // Include fresh state so a client whose clock was a little
+                // early can resync and keep the countdown/input phase exact.
+                $this->fail('TURN_NOT_STARTED', 'That turn is not active yet.', 409, 0, $this->stateExtras($playerId, $code, $now));
                 break;
             case 'turn_expired':
                 $this->fail('TURN_EXPIRED', 'The bomb exploded before your word arrived.', 409, 0, $this->stateExtras($playerId, $code, $now));
@@ -580,10 +640,10 @@ class BombPartyApiController extends BaseController
      */
     public function rematch(array $params): void
     {
-        $this->requireEnabled();
+        $this->requireAvailable();
         $payload = $this->readJsonPayload();
         $this->requireCsrf($payload);
-        $player = $this->requireGuest();
+        $player = $this->requireAccess();
         $code = $this->validRoomCode($params['code'] ?? null);
         $playerId = (int) $player['id'];
 
@@ -642,10 +702,10 @@ class BombPartyApiController extends BaseController
      */
     public function rematchReady(array $params): void
     {
-        $this->requireEnabled();
+        $this->requireAvailable();
         $payload = $this->readJsonPayload();
         $this->requireCsrf($payload);
-        $player = $this->requireGuest();
+        $player = $this->requireAccess();
         $code = $this->validRoomCode($params['code'] ?? null);
         $playerId = (int) $player['id'];
 
@@ -707,10 +767,10 @@ class BombPartyApiController extends BaseController
      */
     public function kick(array $params): void
     {
-        $this->requireEnabled();
+        $this->requireAvailable();
         $payload = $this->readJsonPayload();
         $this->requireCsrf($payload);
-        $player = $this->requireGuest();
+        $player = $this->requireAccess();
         $code = $this->validRoomCode($params['code'] ?? null);
         $hostId = (int) $player['id'];
 
@@ -769,21 +829,34 @@ class BombPartyApiController extends BaseController
     // Request helpers
     // -----------------------------------------------------------------
 
-    private function requireEnabled(): void
+    private function requireAvailable(): void
     {
-        if (!BombPartyConfig::enabled()) {
+        if (BombPartyAccess::mode() === BombPartyAccess::MODE_DISABLED) {
             $this->fail('FEATURE_DISABLED', 'Bomb Party is not available.', 404);
         }
     }
 
     /**
+     * Resolve and authorize the cookie-backed guest identity.
+     *
      * @return array<string, mixed>
      */
-    private function requireGuest(): array
+    private function requireAccess(): array
     {
         $player = PlayerIdentity::current();
         if ($player === null) {
             $this->fail('GUEST_IDENTITY_REQUIRED', 'Set a nickname first.', 401);
+        }
+
+        if (!BombPartyAccess::allowsPlayer($player)) {
+            $this->fail('FEATURE_DISABLED', 'Bomb Party is not available.', 404);
+        }
+
+        if (BombPartyAccess::mode() === BombPartyAccess::MODE_PUBLIC) {
+            $game = (new GameModel())->getActiveGameBySlug('bomb-party');
+            if ($game === null) {
+                $this->fail('FEATURE_DISABLED', 'Bomb Party is not available.', 404);
+            }
         }
 
         return $player;
@@ -885,6 +958,7 @@ class BombPartyApiController extends BaseController
             'status' => (string) ($room['status'] ?? ''),
             'host_player_id' => (int) ($room['host_player_id'] ?? 0),
             'max_players' => (int) ($room['max_players'] ?? 0),
+            'language' => (string) ($room['language'] ?? 'id'),
         ];
     }
 

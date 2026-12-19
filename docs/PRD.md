@@ -104,16 +104,17 @@ Profil tidak memerlukan avatar upload atau fitur sosial kompleks pada MVP.
 - Pengelolaan pemain.
 - Pengelolaan skor.
 
-### 4.9 Bomb Party Multiplayer (Phase 4.9a–4.9d — Implemented, Gated)
+### 4.9 Bomb Party Multiplayer (Phase 4.9a–4.9d + Phase 9E-2 Remediation — Implemented, Gated)
 
 Bomb Party adalah game multiplayer turn-based untuk 2–8 pemain dalam private room. Ini adalah perluasan post-MVP, bukan bagian dari enam game single-player awal.
 
 - Room private dengan kode numerik 6 digit; dibuat oleh host dan dibagikan ke pemain.
 - Pemain bergabung menggunakan identitas guest yang sudah ada; tidak ada registrasi baru.
-- Setiap turn menampilkan kombinasi huruf; pemain harus mengirim kata bahasa Indonesia yang mengandung kombinasi tersebut.
-- Bomb timer dikendalikan server; seluruh jadwal turn (handoff, fuse, deadline) ditetapkan saat turn dibuat dan tidak berubah karena polling.
-- Jika waktu habis, pemain tereliminasi; pemain tereliminasi tetap di room dan dapat melihat pertandingan.
-- Pemain terakhir yang bertahan menjadi pemenang.
+- Setiap turn menampilkan kombinasi huruf; pemain harus mengirim kata bahasa Indonesia yang mengandung kombinasi tersebut. Prompt aktif memenuhi `word_count >= 30` dan minimal 8 kata umum.
+- Pemain pertama dipilih acak oleh server tiap match/rematch; turn pertama diawali countdown/Get Ready 5 detik dengan input terkunci sampai `ready_at`, sedangkan turn 2+ langsung fase menjawab (`handoff_ms = 0`).
+- Bomb timer dikendalikan server; seluruh jadwal turn (countdown, fuse, deadline) ditetapkan saat turn dibuat dan tidak berubah karena polling.
+- Setiap pemain mulai dengan 3 nyawa. Jika waktu habis, pemain kehilangan 1 nyawa; eliminasi hanya saat nyawa mencapai 0. Pemain tereliminasi tetap di room dan dapat melihat pertandingan.
+- Pemain terakhir yang bertahan menjadi pemenang; rematch mereset nyawa ke 3 dan mengundi ulang pemain pertama.
 - Hasil dan statistik multiplayer disimpan terpisah dari skor single-player.
 - Komunikasi memakai request/response polling ke PHP + MySQL; tidak memakai WebSocket, Node.js, cron, atau proses background.
 - Polling dibatasi, dihentikan saat tab hidden/match selesai, dan mengikuti budget hosting InfinityFree.
@@ -140,7 +141,7 @@ Bomb Party adalah game multiplayer turn-based untuk 2–8 pemain dalam private r
 | FR-15 | Bomb Party private room dengan kode 6 digit | High |
 | FR-16 | Bomb Party 2–8 pemain dan spectator | High |
 | FR-17 | Validasi kata bahasa Indonesia di server | High |
-| FR-18 | Bomb timer dijadwalkan server saat turn dibuat dan timeout elimination | High |
+| FR-18 | Bomb timer dijadwalkan server saat turn dibuat, countdown hanya turn pertama, dan 3 nyawa dengan eliminasi saat nyawa habis | High |
 | FR-19 | Pemenang terakhir bertahan dan statistik multiplayer | Medium |
 | FR-20 | Polling rendah frekuensi dengan budget hosting | High |
 
@@ -153,7 +154,7 @@ Bomb Party adalah game multiplayer turn-based untuk 2–8 pemain dalam private r
 - Hindari polling database tanpa kebutuhan.
 - Jangan mengirim posisi karakter ke database setiap frame.
 - Bomb Party memakai polling terbatas (aktif 2 detik, menunggu 4 detik, lobby 4 detik dengan backoff 8/15 detik, spectator 12 detik), berhenti saat tab hidden/match selesai, dan tunduk pada budget hits InfinityFree.
-- Bomb Party memakai handoff 5 detik dan network grace 500 ms; jadwal turn tidak boleh bergantung pada poll pemain.
+- Bomb Party memakai countdown turn pertama 5 detik, handoff 0 untuk turn 2+, 3 nyawa default, dan network grace 500 ms; jadwal turn tidak boleh bergantung pada poll pemain.
 - Jangan menambah polling baru di luar kebutuhan multiplayer yang disetujui.
 
 ### Security
@@ -262,9 +263,10 @@ MVP dinyatakan berhasil jika:
 - Admin dapat mengelola data utama.
 - Website berjalan di hosting produksi.
 
-**Post-MVP Bomb Party (Phase 4.9):**
+**Post-MVP Bomb Party (Phase 4.9 + remediasi Phase 9E-2):**
 - Dua sampai delapan pemain dapat membuat/join room 6 digit dan menyelesaikan match.
-- Kata divalidasi terhadap kamus bahasa Indonesia di server.
-- Timer, timeout, eliminasi, spectator, dan pemenang konsisten.
+- Kata divalidasi terhadap kamus bahasa Indonesia di server; prompt aktif memenuhi ≥30 kata valid dan ≥8 kata umum.
+- Turn pertama memakai countdown 5 detik (input terkunci sampai `ready_at`), turn 2+ langsung menjawab; pemain pertama dipilih acak oleh server.
+- Timer, pengurangan nyawa (3 nyawa awal), eliminasi saat nyawa 0, spectator, dan pemenang konsisten.
 - Polling tidak melampaui budget hosting dan berhenti saat tidak dibutuhkan.
 - Tidak ada regresi pada skor, leaderboard, review, profil, dan admin.

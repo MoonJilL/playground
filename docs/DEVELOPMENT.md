@@ -10,7 +10,9 @@
 - Phase 5.1 Score Submission Idempotency terverifikasi (G1/G2).
 - Phase 4.9 Bomb Party Multiplayer: 4.9a (fondasi DB, kamus, prompt, helper, config), 4.9b (room, lobby, API, UI lobby), 4.9c (match engine, arena), dan 4.9d (hardening, rematch, kick) telah diimplementasikan di lokal. Feature flag `bomb_party.enabled` tetap `false` sampai QA dan pengukuran hosting nyata selesai.
 - Phase 4.10 Final Integration & QA: selesai (approved).
-- Urutan kronologis: 4.8 → 5.1 → 4.9 → 4.10. Penomoran lama dipertahankan agar histori dan hasil verifikasi tetap valid.
+- Phase 9E-1 controlled manual production test: access gate dua pemain yang eksklusif, expiring, dan server-side telah diimplementasikan secara lokal; public flag tetap `false` dan activation game row tetap `0` sampai uji production selesai.
+- Phase 9E-2 Bomb Party gameplay & UX remediation (2026-12-19): timer/input turn pertama (countdown 5 detik, turn 2+ langsung menjawab), sistem 3 nyawa, pemain pertama acak oleh server, balancing prompt (≥30 kata valid & ≥8 kata umum), dan redesign visual Pixel-Arcade Party telah diterapkan di lokal; production Bomb Party tetap OFF.
+- Urutan kronologis: 4.8 → 5.1 → 4.9 → 4.10 → 9E-1 → 9E-2. Penomoran lama dipertahankan agar histori dan hasil verifikasi tetap valid.
 - **Stickman Duel tidak termasuk roadmap.** Tidak ada versi real-time, turn-based, server multiplayer, implementasi, atau migrasi untuk game tersebut.
 
 ## 1. Development Environment
@@ -162,17 +164,19 @@ Enam game single-player dan status roadmap:
 | 4.6 | Brain Battle — Vanilla JS + DOM | Selesai |
 | 4.7 | Cross-game Fullscreen | Selesai |
 | 4.8 | Rating & Review | Selesai dan terverifikasi |
-| 4.9 | Bomb Party Multiplayer | 4.9a–4.9d diterapkan di lokal (fondasi, room/lobby, match engine, hardening/rematch/kick); feature flag `false` |
+| 4.9 | Bomb Party Multiplayer | 4.9a–4.9d diterapkan di lokal; remediasi Phase 9E-2 (timer/nyawa/prompt/visual) diterapkan di lokal; feature flag `false` |
 | 4.10 | Final Integration & QA | Selesai (approved) |
 
 Setiap game single-player dirender melalui controller PHP di dalam shared layout serta memiliki entry point, game logic, styles, assets, controls, score system, dan game-over state.
 
-**Bomb Party (Phase 4.9)** adalah game multiplayer turn-based, bukan game single-player ketujuh. Aturannya:
+**Bomb Party (Phase 4.9, diremediasi Phase 9E-2)** adalah game multiplayer turn-based, bukan game single-player ketujuh. Aturannya:
 - Private room dengan kode numerik 6 digit.
-- 2–8 pemain; pemain tereliminasi tetap di room dan dapat melihat pertandingan.
-- Kombinasi huruf, validasi kata bahasa Indonesia, dan jadwal bom server-authoritative yang ditetapkan saat turn dibuat (bukan saat pemain poll).
-- Timeout mengeliminasi pemain; pemain terakhir menang.
-- Menutup tab atau berhenti polling tidak menghentikan bom; pemain tetap tereliminasi pada deadline.
+- 2–8 pemain; pemain dengan nyawa 0 tereliminasi dan tetap di room sebagai penonton.
+- Setiap pemain mulai dengan 3 nyawa; timeout mengurangi 1 nyawa dan eliminasi baru terjadi saat nyawa mencapai 0. Rematch mereset nyawa ke 3.
+- Pemain pertama dipilih acak oleh server tiap match/rematch, tersimpan di turn 1 (`first_player_id`), dan stabil saat refresh/reconnect.
+- Turn pertama diawali countdown/Get Ready 5 detik; input terkunci sampai `ready_at`. Turn 2+ langsung fase menjawab (`handoff_ms = 0`, `ready_at = created_at`).
+- Kombinasi huruf, validasi kata bahasa Indonesia, dan jadwal bom server-authoritative yang ditetapkan saat turn dibuat (bukan saat pemain poll). Prompt aktif memenuhi `word_count >= 30` dan minimal 8 kata umum.
+- Menutup tab atau berhenti polling tidak menghentikan bom; pemain kehilangan 1 nyawa pada deadline dan tereliminasi saat nyawanya habis.
 - Memakai request/response polling ke MySQL, bukan WebSocket/Node.js/cron.
 - Memakai dedicated view dan API, bukan Play Shell/Game Bridge single-player.
 - Arsitektur lengkap: `docs/BOMB_PARTY_ARCHITECTURE.md`.
@@ -200,9 +204,10 @@ Phase 5.1 (Score Submission Idempotency) selesai dan terverifikasi (G1/G2). Peno
 - Uji leaderboard.
 - Uji kontrol game.
 - Uji tampilan mobile.
-- Uji Bomb Party: create/join room, 2–8 pemain, validasi kata, timeout, eliminasi, spectator, winner, dan polling.
-- Uji timer Bomb Party: jadwal turn tidak berubah oleh poll/submit invalid; pemain yang berhenti poll tetap tereliminasi pada `bomb_deadline_at`.
-- Uji kamus Bomb Party: acceptance list kata turunan, `NOTICE.md`/lisensi, ukuran chunk seed, dan jumlah prompt valid.
+- Uji Bomb Party: create/join room, 2–8 pemain, validasi kata, timeout mengurangi nyawa, eliminasi saat nyawa 0, spectator, winner, dan polling.
+- Uji timer Bomb Party: turn 1 countdown 5 detik dan menolak submit sebelum `ready_at`; turn 2+ tanpa countdown; jadwal turn tidak berubah oleh poll/submit invalid; pemain yang berhenti poll kehilangan 1 nyawa pada `bomb_deadline_at`.
+- Uji nyawa & pemain pertama Bomb Party: 3 nyawa awal, timeout mengurangi 1 tanpa eliminasi ganda, statistik/eliminasi hanya saat benar-benar tereliminasi, reset nyawa dan pengundian ulang pemain pertama saat rematch.
+- Uji kamus Bomb Party: acceptance list kata turunan, `NOTICE.md`/lisensi, ukuran chunk seed, dan jumlah prompt valid (`word_count >= 30` dan minimal 8 kata umum).
 - Uji concurrency Bomb Party: dua submit bersamaan hanya menghasilkan satu kata; timeout tidak terjadi dua kali.
 - Uji rate limit, CSRF, guest identity, dan akses room.
 - Uji budget hosting Bomb Party: hits per match, entry process, MySQL overload, dan perilaku saat tab hidden.
@@ -266,7 +271,7 @@ Website tidak perlu memahami detail internal gameplay. Saat permainan dimulai, b
 
 Jika cookie identitas browser dihapus, identitas guest dapat hilang. Tidak ada pemulihan akun tanpa mekanisme akun atau recovery tambahan.
 
-**Alur Bomb Party (Phase 4.9):** pemain memakai identitas guest yang sama, membuat atau join room 6 digit, lalu bermain turn-based. Tidak ada `play_nonce`, tidak ada `POST /api/scores`; state turn, timer, eliminasi, dan hasil disimpan di tabel `bp_*` dan diakses melalui polling yang dihentikan saat tab hidden atau match selesai. Jika cookie hilang, pemain tidak dapat melanjutkan sebagai pemain yang sama dan dapat masuk sebagai spectator/pemain baru jika room masih lobby.
+**Alur Bomb Party (Phase 4.9, diremediasi Phase 9E-2):** pemain memakai identitas guest yang sama, membuat atau join room 6 digit, lalu bermain turn-based. Tidak ada `play_nonce`, tidak ada `POST /api/scores`; state turn, timer, nyawa, eliminasi, dan hasil disimpan di tabel `bp_*` dan diakses melalui polling yang dihentikan saat tab hidden atau match selesai. Jika cookie hilang, pemain tidak dapat melanjutkan sebagai pemain yang sama dan dapat masuk sebagai spectator/pemain baru jika room masih lobby.
 
 ## 7. Database Development
 
@@ -286,7 +291,7 @@ Index nickname ditentukan sesuai kebijakan pencarian, bukan sebagai unique ident
 
 Gunakan pagination untuk riwayat skor dan leaderboard jika jumlah data meningkat.
 
-**Bomb Party (Phase 4.9a-4.9d diterapkan di lokal):** tabel additive `bp_rooms`, `bp_room_players`, `bp_matches`, `bp_match_players`, `bp_turns`, `bp_words`, `bp_dictionary`, `bp_prompts`, dan `bp_player_stats` sudah ada di `database/schema.sql` dan diterapkan ke `playground_db` lokal melalui `database/migrations/2026-12-15_phase-4.9a_bomb_party_foundation.sql`; kolom lobby `bp_room_players.ready` ditambahkan oleh `database/migrations/2026-12-15_phase-4.9b_bomb_party_lobby.sql`. Endpoint room/lobby (`/api/bomb-party/rooms*`) dan UI lobby sudah ada di 4.9b. Detail kolom, index, foreign key, dan retensi ada di `docs/BOMB_PARTY_ARCHITECTURE.md`. Match engine (4.9c) dan hardening/rematch/kick (4.9d) telah dibuat, dan feature flag tetap `false`. Jangan mengubah tabel platform existing untuk Bomb Party; skema tetap additive.
+**Bomb Party (Phase 4.9a-4.9d + remediasi Phase 9E-2 diterapkan di lokal):** tabel additive `bp_rooms`, `bp_room_players`, `bp_matches`, `bp_match_players`, `bp_turns`, `bp_words`, `bp_dictionary`, `bp_prompts`, dan `bp_player_stats` sudah ada di `database/schema.sql` dan diterapkan ke `playground_db` lokal melalui `database/migrations/2026-12-15_phase-4.9a_bomb_party_foundation.sql`; kolom lobby `bp_room_players.ready` ditambahkan oleh `database/migrations/2026-12-15_phase-4.9b_bomb_party_lobby.sql`, dan nyawa pemain `bp_match_players.lives_remaining` (default 3) ditambahkan oleh `database/migrations/2026-12-19_phase-9e-2_bomb_party_lives.sql`. Endpoint room/lobby (`/api/bomb-party/rooms*`) dan UI lobby sudah ada di 4.9b. Detail kolom, index, foreign key, dan retensi ada di `docs/BOMB_PARTY_ARCHITECTURE.md`. Match engine (4.9c), hardening/rematch/kick (4.9d), dan remediasi timer/nyawa/prompt/visual (9E-2) telah dibuat, dan feature flag tetap `false`. Jangan mengubah tabel platform existing untuk Bomb Party; skema tetap additive.
 
 ## 8. Deployment Constraints
 
@@ -299,7 +304,7 @@ Bomb Party menambahkan risiko kuota hosting karena polling. Sebelum mengaktifkan
 - Pastikan tidak ada WebSocket, cron, Node.js, atau proses background.
 - Gunakan feature flag dan cap `max_active_rooms` (awal: 2; ceiling 5 hanya setelah pengukuran).
 - Gunakan polling 2 detik untuk pemain aktif, 4 detik untuk pemain menunggu, 4 detik untuk lobby (backoff 8/15 detik), dan 12 detik untuk spectator.
-- Gunakan handoff 5 detik dan network grace 500 ms; jadwal turn ditetapkan server saat turn dibuat, bukan saat pemain poll.
+- Gunakan countdown 5 detik hanya untuk turn pertama (`ready_at = created_at + countdown_ms`), `handoff_ms = 0` untuk turn 2+ (`ready_at = created_at`), fuse 15–28 detik, 3 nyawa default, dan network grace 500 ms; jadwal turn ditetapkan server saat turn dibuat, bukan saat pemain poll.
 - Hentikan polling saat tab hidden, koneksi offline, match selesai, atau room ditutup.
 - Ukur hits per match dan entry process failure; turunkan cap atau naikkan interval jika perlu. Ingat bahwa 5 room 4 pemain yang penuh terus-menerus dapat menghabiskan reserve harian dalam ~1 jam.
 - Ingat bahwa 50.000 hits/hari mencakup HTML, CSS, JS, gambar, dan AJAX. Jika limit tercapai, akun offline 24 jam.

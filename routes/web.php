@@ -28,6 +28,7 @@ $router->get('/games', [GameController::class, 'catalog']);
 $router->get('/games/bomb-party/play', [BombPartyController::class, 'play']);
 $router->post('/api/bomb-party/rooms', [BombPartyApiController::class, 'createRoom']);
 $router->post('/api/bomb-party/rooms/join', [BombPartyApiController::class, 'joinRoom']);
+$router->get('/api/bomb-party/rooms/list', [BombPartyApiController::class, 'listRooms']);
 $router->get('/api/bomb-party/rooms/{code}/state', [BombPartyApiController::class, 'state']);
 $router->post('/api/bomb-party/rooms/{code}/ready', [BombPartyApiController::class, 'ready']);
 $router->post('/api/bomb-party/rooms/{code}/leave', [BombPartyApiController::class, 'leave']);

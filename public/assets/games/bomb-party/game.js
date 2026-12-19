@@ -5,6 +5,7 @@
 import { bombPartyApi, createLobbyPoller, newActionId } from './bomb-party-client.js';
 import { createLobbyView, createArenaView } from './bomb-party-view.js';
 import { createTabCoordinator } from './bomb-party-tabs.js';
+import { BombPartySound } from './bomb-party-sound.js';
 
 const root = document.querySelector('[data-bp-root]');
 
@@ -20,6 +21,7 @@ function initLobby(rootElement) {
     let currentCode = '';
     let currentState = null;
     let currentCoordinator = null;
+    let roomListTimer = null;
 
     const hasIdentity = () => Boolean((document.body.dataset.currentPlayerId || '').trim());
 
@@ -89,6 +91,15 @@ function initLobby(rootElement) {
             }
         },
         onUnchanged: (result) => {
+            // Even when nothing changed on the server, this response carries a
+            // fresh server_time + RTT. Feed it to the arena clock so the local
+            // countdown/deadline phase transitions stay accurate, and
+            // re-evaluate the phase in case ready_at or the deadline passed
+            // while this poll was in flight.
+            if (isInArena(currentState)) {
+                arenaView.syncServerTime(result);
+                arenaView.refreshTiming();
+            }
             const seconds = Math.round((Number(result.next_poll_ms) || 4000) / 1000);
             const note = `No changes. Next check in ~${seconds}s.`;
             if (isInArena(currentState)) {
@@ -105,6 +116,7 @@ function initLobby(rootElement) {
             view.showEntry();
             view.showError(result.error || 'This room is closed.');
             window.history.replaceState({}, '', window.location.pathname);
+            startRoomListPolling();
         },
         onError: (result) => {
             const note = result.error || 'Connection problem. Retrying…';
@@ -129,6 +141,8 @@ function initLobby(rootElement) {
         currentCode = code;
         view.showRoom();
         view.clearError();
+        stopRoomListPolling();
+        view.hideRoomList();
         window.history.replaceState({}, '', `${window.location.pathname}?room=${encodeURIComponent(code)}`);
         // Start without since_version: the first poll must return the full room
         // state. Passing the create/join version made the server answer
@@ -144,6 +158,8 @@ function initLobby(rootElement) {
         }
         view.setBusy('leave', true);
         try {
+        view.setBusy('leave', true);
+        try {
             if (currentCode !== '') {
                 await bombPartyApi.leaveRoom(currentCode);
             }
@@ -157,12 +173,86 @@ function initLobby(rootElement) {
         } finally {
             view.setBusy('leave', false);
         }
+        if (currentCode === '') {
+            startRoomListPolling();
+        }
+    };
+
+    // -----------------------------------------------------------------
+    // Available Rooms list polling
+    // -----------------------------------------------------------------
+
+    let roomListBusy = false;
+
+    const fetchRoomList = async () => {
+        if (roomListBusy || currentCode !== '') {
+            return;
+        }
+        roomListBusy = true;
+        try {
+            const result = await bombPartyApi.listRooms();
+            if (result.ok) {
+                view.renderRoomList(result.rooms || []);
+                view.showRoomList();
+            } else {
+                view.hideRoomList();
+            }
+        } catch (_error) {
+            view.hideRoomList();
+        } finally {
+            roomListBusy = false;
+        }
+    };
+
+    let roomListInterval = null;
+
+    const startRoomListPolling = () => {
+        stopRoomListPolling();
+        // Poll room list at a modest cadence: 20 seconds, backoff to 30s.
+        roomListInterval = setInterval(fetchRoomList, 20000);
+        fetchRoomList();
+    };
+
+    const stopRoomListPolling = () => {
+        if (roomListInterval !== null) {
+            clearInterval(roomListInterval);
+            roomListInterval = null;
+        }
+    };
+
+    const joinRoomFromList = async (code) => {
+        if (view.isBusy('join') || !requireIdentity()) {
+            return;
+        }
+        view.setBusy('join', true);
+        view.clearError();
+        try {
+            const result = await bombPartyApi.joinRoom(code);
+            if (result.ok) {
+                view.clearCodeInput();
+                enterRoom(code, result.state_version);
+            } else {
+                view.showError(result.error || 'Could not join the room.');
+            }
+        } finally {
+            view.setBusy('join', false);
+        }
     };
 
     let submittingWord = false;
 
     const submitWord = async () => {
         if (submittingWord || currentCode === '' || !currentState?.match) {
+            return;
+        }
+        // The server rejects early submissions (TURN_NOT_STARTED) and overdue
+        // ones, but keep the UI in lockstep with the visible phase: no request
+        // is sent during the countdown or after the fuse has burned out.
+        if (!arenaView.isAnswerWindowOpen()) {
+            const blocked = arenaView.getSubmitBlockedMessage();
+            if (blocked !== '') {
+                arenaView.showWordFeedback(blocked, 'error');
+            }
             return;
         }
         const word = arenaView.getWordInputValue();
@@ -184,17 +274,20 @@ function initLobby(rootElement) {
 
             if (result.ok) {
                 arenaView.clearWordInput();
-                arenaView.showWordFeedback(`Accepted: ${result.word}`, 'success');
                 applyState(result);
+                arenaView.showWordFeedback(`Accepted: ${result.word}`, 'success');
                 return;
             }
 
-            arenaView.showWordFeedback(result.error || 'Could not submit the word.', 'error');
-
-            // Expired turns and matches carry the latest state with the error.
+            // Expired turns, early submits and matches carry the latest state
+            // with the error: re-render it first so the clock/phase resyncs,
+            // then show the message (a new turn clears old feedback).
             if (result.state_version !== undefined && result.match !== undefined) {
                 applyState(result);
             }
+            arenaView.showWordFeedback(result.error || 'Could not submit the word.', 'error');
+            // Restore focus to input after error so player can immediately retry
+            arenaView.focusWordInput();
         } finally {
             submittingWord = false;
             arenaView.setSubmitting(false);
@@ -211,7 +304,8 @@ function initLobby(rootElement) {
         view.setBusy('create', true);
         view.clearError();
         try {
-            const result = await bombPartyApi.createRoom(maxPlayers);
+            const language = view.getLanguage();
+            const result = await bombPartyApi.createRoom(maxPlayers, language);
             if (result.ok) {
                 enterRoom(result.room.code);
             } else if (result.code === 'ALREADY_IN_ROOM' && result.room_code) {
@@ -222,6 +316,19 @@ function initLobby(rootElement) {
         } finally {
             view.setBusy('create', false);
         }
+    });
+
+    // Join directly from an Available Rooms card (delegated click).
+    rootElement.querySelector('[data-bp-room-list-items]')?.addEventListener('click', async (event) => {
+        const button = event.target.closest('[data-bp-join-room]');
+        if (!button) {
+            return;
+        }
+        const code = button.getAttribute('data-bp-join-room');
+        if (!/^\d{6}$/.test(code || '')) {
+            return;
+        }
+        await joinRoomFromList(code);
     });
 
     rootElement.querySelector('[data-bp-join-form]')?.addEventListener('submit', async (event) => {
@@ -442,9 +549,18 @@ function initLobby(rootElement) {
     // ---------------------------------------------------------------
     // Lifecycle
     // ---------------------------------------------------------------
+    // Clearing feedback while the player edits a rejected word keeps the dock
+    // tidy without interfering with the pointer/keyboard flow.
+    rootElement.querySelector('[data-bp-word-input]')?.addEventListener('input', () => {
+        arenaView.clearWordFeedback();
+    });
+
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
             poller.resume();
+            // Background tabs throttle timers; re-evaluate countdown/fuse
+            // phases from the cached state immediately on return.
+            arenaView.refreshTiming();
         }
     });
     window.addEventListener('pagehide', () => poller.stop());
@@ -462,5 +578,8 @@ function initLobby(rootElement) {
         } else {
             view.setCodeInput(initialCode);
         }
+    } else {
+        // Only poll the public room list when the player is not already in a room.
+        startRoomListPolling();
     }
 }

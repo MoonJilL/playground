@@ -98,7 +98,7 @@ function startReadyMatch(BombPartyRoomModel $roomModel, array $playerIds, string
     $hostId = $playerIds[0];
     $count = count($playerIds);
 
-    $created = $roomModel->createRoom($hostId, $count, $now);
+    $created = $roomModel->createRoom($hostId, $count, $now, 100);
     $code = (string) $created['code'];
 
     foreach (array_slice($playerIds, 1) as $playerId) {
@@ -195,6 +195,22 @@ function newActionId(): string
 }
 
 /**
+ * Force the current turn of a room past its hard deadline and resolve it.
+ *
+ * @return array{turn: array<string, mixed>, resolution: array<string, mixed>, now: string}
+ */
+function timeoutCurrentTurn(BombPartyMatchModel $matchModel, PDO $pdo, string $code): array
+{
+    $room = roomOf($pdo, $code);
+    $match = matchOfRoom($pdo, $code);
+    $turn = turnOf($pdo, (int) $match['current_turn_id']);
+    $past = BombPartyClock::addMilliseconds((string) $turn['hard_deadline_at'], 1000);
+    $resolution = $matchModel->resolveDueTurn((int) $room['id'], $past);
+
+    return ['turn' => $turn, 'resolution' => $resolution, 'now' => $past];
+}
+
+/**
  * Find a dictionary word that contains the prompt and passes the format rule.
  */
 function findValidWord(PDO $pdo, string $prompt): string
@@ -281,13 +297,13 @@ try {
     // -----------------------------------------------------------------------
     [$guardHost, $guardOther, $guardSolo] = $take(3);
 
-    $soloRoom = $roomModel->createRoom($guardSolo, 2, $T0);
+    $soloRoom = $roomModel->createRoom($guardSolo, 2, $T0, 100);
     $soloCode = (string) $soloRoom['code'];
     $roomModel->setReady($guardSolo, $soloCode, true, $T0);
     $soloStart = $matchModel->startMatch($guardSolo, $soloCode, $T0);
     check('start with 1 player rejected', $soloStart['status'], 'invalid_player_count');
 
-    $nrRoom = $roomModel->createRoom($guardHost, 2, $T0);
+    $nrRoom = $roomModel->createRoom($guardHost, 2, $T0, 100);
     $nrCode = (string) $nrRoom['code'];
     $roomModel->joinRoom($guardOther, $nrCode, $T0);
     $roomModel->setReady($guardHost, $nrCode, true, $T0);
@@ -332,10 +348,16 @@ try {
         'all participants alive',
         count(array_filter($participants, static fn ($p) => $p['status'] === 'alive')) === 2
     );
+    check(
+        'all participants start with 3 lives',
+        array_unique(array_map(static fn ($p) => (int) $p['lives_remaining'], $participants)),
+        [3]
+    );
 
     $turn = turnOf($pdo, $firstTurnId);
     check('first turn active', $turn['status'], 'active');
     check('first turn no', (int) $turn['turn_no'], 1);
+    check('first turn player is current player', (int) $turn['player_id'], (int) $match['current_player_id']);
     checkTrue('first turn prompt set', preg_match('/^[a-z]{2,3}$/', (string) $turn['prompt']) === 1);
     $fuseMs = (int) $turn['fuse_ms'];
     checkTrue('fuse within range', $fuseMs >= 15000 && $fuseMs <= 28000);
@@ -367,7 +389,25 @@ try {
     $prompt1 = (string) $turn['prompt'];
     $word1 = findValidWord($pdo, $prompt1);
 
-    $submitOk = $matchModel->submitWord($currentPlayerId, $code, $firstTurnId, $word1, newActionId(), $T0);
+    // Phase 9E-2: the first turn starts with a server-enforced countdown.
+    $tooEarly = $matchModel->submitWord(
+        $currentPlayerId,
+        $code,
+        $firstTurnId,
+        $word1,
+        newActionId(),
+        BombPartyClock::addMilliseconds((string) $turn['ready_at'], -1)
+    );
+    check('submit before ready_at rejected', $tooEarly['status'], 'turn_not_started');
+    check(
+        'early submit reports ready_at',
+        $tooEarly['ready_at'] ?? null,
+        BombPartyClock::toIso((string) $turn['ready_at'])
+    );
+    check('early submit leaves turn active', turnOf($pdo, $firstTurnId)['status'], 'active');
+
+    $firstReady = BombPartyClock::addMilliseconds((string) $turn['ready_at'], 100);
+    $submitOk = $matchModel->submitWord($currentPlayerId, $code, $firstTurnId, $word1, newActionId(), $firstReady);
     check('valid word accepted', $submitOk['status'], 'accepted');
     check('accepted word normalized', $submitOk['word'], BombPartyDictionary::normalize($word1));
 
@@ -391,6 +431,11 @@ try {
         'second turn created_at monotonic',
         BombPartyClock::isBefore((string) $turn['created_at'], (string) $secondTurn['created_at'])
     );
+    check(
+        'second turn has no countdown',
+        BombPartyClock::millisecondsBetween((string) $secondTurn['created_at'], (string) $secondTurn['ready_at']),
+        0
+    );
 
     $matchAfter = matchOfRoom($pdo, $code);
     check('match current turn advanced', (int) $matchAfter['current_turn_id'], (int) $secondTurn['id']);
@@ -400,7 +445,7 @@ try {
     check('words_valid incremented', (int) matchPlayerRow($pdo, $matchId, $currentPlayerId)['words_valid'], 1);
 
     // Submitting again to the now-completed turn with a fresh action id.
-    $completedRetry = $matchModel->submitWord($currentPlayerId, $code, $firstTurnId, $word1, newActionId(), $T0);
+    $completedRetry = $matchModel->submitWord($currentPlayerId, $code, $firstTurnId, $word1, newActionId(), $firstReady);
     check('submit on completed turn is turn_expired', $completedRetry['status'], 'turn_expired');
 
     // -----------------------------------------------------------------------
@@ -408,9 +453,9 @@ try {
     // -----------------------------------------------------------------------
     $secondTurnId = (int) $secondTurn['id'];
     $secondPrompt = (string) $secondTurn['prompt'];
-    // Turn 2 was created 1 ms after T0 by the monotonic guard, so submissions
-    // must use a clock at or past its created_at.
-    $T1 = BombPartyClock::addMilliseconds($T0, 100);
+    // The second turn is created from the first submission timestamp, so later
+    // submissions use a clock at or past its created_at.
+    $T1 = BombPartyClock::addMilliseconds((string) $secondTurn['created_at'], 100);
 
     // Out of turn.
     $outOfTurn = $matchModel->submitWord($currentPlayerId, $code, $secondTurnId, $word1, newActionId(), $T1);
@@ -460,13 +505,14 @@ try {
     $idemPlayer = (int) $idemMatch['current_player_id'];
     $idemWord = findValidWord($pdo, (string) $idemTurn['prompt']);
     $idemAction = newActionId();
+    $idemReady = BombPartyClock::addMilliseconds((string) $idemTurn['ready_at'], 100);
 
-    $firstSubmit = $matchModel->submitWord($idemPlayer, $idemCode, (int) $idemTurn['id'], $idemWord, $idemAction, $T0);
+    $firstSubmit = $matchModel->submitWord($idemPlayer, $idemCode, (int) $idemTurn['id'], $idemWord, $idemAction, $idemReady);
     check('idempotency first submit accepted', $firstSubmit['status'], 'accepted');
-    $retrySubmit = $matchModel->submitWord($idemPlayer, $idemCode, (int) $idemTurn['id'], $idemWord, $idemAction, $T0);
+    $retrySubmit = $matchModel->submitWord($idemPlayer, $idemCode, (int) $idemTurn['id'], $idemWord, $idemAction, $idemReady);
     check('idempotency retry is duplicate', $retrySubmit['status'], 'duplicate');
 
-    $conflict = $matchModel->submitWord($idemPlayer, $idemCode, (int) $idemTurn['id'], 'katakata', $idemAction, $T0);
+    $conflict = $matchModel->submitWord($idemPlayer, $idemCode, (int) $idemTurn['id'], 'katakata', $idemAction, $idemReady);
     check('same action id different word conflicts', $conflict['status'], 'action_conflict');
 
     // -----------------------------------------------------------------------
@@ -496,13 +542,66 @@ try {
     check('turn expired by late submit', $resolvedTurn['status'], 'expired');
     check('turn resolution timeout', $resolvedTurn['resolution'], 'timeout');
 
+    // Phase 9E-2: one timeout costs exactly one life. The player stays alive
+    // (and the match keeps playing) until their third timeout.
+    $afterFirstTimeout = matchPlayerRow($pdo, $timeoutMatchId, $timeoutPlayer);
+    check('first timeout leaves 2 lives', (int) $afterFirstTimeout['lives_remaining'], 2);
+    check('first timeout keeps player alive', $afterFirstTimeout['status'], 'alive');
+    check('first timeout does not set eliminated_at', $afterFirstTimeout['eliminated_at'], null);
+    check('first timeout does not set placement', $afterFirstTimeout['placement'], null);
+
+    $matchAfterFirst = matchOfRoom($pdo, $timeoutCode);
+    check('match still playing after first timeout', $matchAfterFirst['status'], 'playing');
+    check('alive count unchanged after first timeout', (int) $matchAfterFirst['alive_count'], 2);
+    check('turn passes to the other player', (int) $matchAfterFirst['current_player_id'], $timeoutOther);
+    $timeoutSecondTurn = turnOf($pdo, (int) $matchAfterFirst['current_turn_id']);
+    check(
+        'next turn has no countdown',
+        BombPartyClock::millisecondsBetween((string) $timeoutSecondTurn['created_at'], (string) $timeoutSecondTurn['ready_at']),
+        0
+    );
+
+    // Turn 2: the other player times out and loses one life as well.
+    $step2 = timeoutCurrentTurn($matchModel, $pdo, $timeoutCode);
+    check('second timeout resolved', $step2['resolution']['status'], 'resolved');
+    check('second timeout hits the other player', (int) $step2['turn']['player_id'], $timeoutOther);
+    $otherAfterFirst = matchPlayerRow($pdo, $timeoutMatchId, $timeoutOther);
+    check('other player down to 2 lives', (int) $otherAfterFirst['lives_remaining'], 2);
+    check('other player still alive', $otherAfterFirst['status'], 'alive');
+    check('match still playing after both lost one life', matchOfRoom($pdo, $timeoutCode)['status'], 'playing');
+
+    // Turn 3: first player's second timeout leaves them alive with 1 life.
+    $step3 = timeoutCurrentTurn($matchModel, $pdo, $timeoutCode);
+    check('third timeout resolved', $step3['resolution']['status'], 'resolved');
+    check('third timeout hits the first player', (int) $step3['turn']['player_id'], $timeoutPlayer);
+    $afterSecondTimeout = matchPlayerRow($pdo, $timeoutMatchId, $timeoutPlayer);
+    check('second timeout leaves 1 life', (int) $afterSecondTimeout['lives_remaining'], 1);
+    check('player still alive at one life', $afterSecondTimeout['status'], 'alive');
+    check('player not eliminated at one life', $afterSecondTimeout['eliminated_at'], null);
+    check('match still playing at one life', matchOfRoom($pdo, $timeoutCode)['status'], 'playing');
+
+    // Turn 4: other player's second timeout leaves them alive with 1 life.
+    $step4 = timeoutCurrentTurn($matchModel, $pdo, $timeoutCode);
+    check('fourth timeout resolved', $step4['resolution']['status'], 'resolved');
+    check('fourth timeout hits the other player', (int) $step4['turn']['player_id'], $timeoutOther);
+    $otherAfterSecond = matchPlayerRow($pdo, $timeoutMatchId, $timeoutOther);
+    check('other player down to 1 life', (int) $otherAfterSecond['lives_remaining'], 1);
+    check('other player still alive at one life', $otherAfterSecond['status'], 'alive');
+    check('match still playing at one life each', matchOfRoom($pdo, $timeoutCode)['status'], 'playing');
+
+    // Turn 5: first player's third timeout eliminates them at zero lives.
+    $step5 = timeoutCurrentTurn($matchModel, $pdo, $timeoutCode);
+    check('fifth timeout resolved', $step5['resolution']['status'], 'resolved');
+    check('fifth timeout hits the first player', (int) $step5['turn']['player_id'], $timeoutPlayer);
+
     $eliminatedPlayer = matchPlayerRow($pdo, $timeoutMatchId, $timeoutPlayer);
-    check('player eliminated', $eliminatedPlayer['status'], 'eliminated');
+    check('player eliminated at zero lives', $eliminatedPlayer['status'], 'eliminated');
+    check('eliminated lives_remaining is 0', (int) $eliminatedPlayer['lives_remaining'], 0);
     check('elimination reason timeout', $eliminatedPlayer['eliminated_reason'], 'timeout');
     check(
         'eliminated_at equals bomb deadline',
         (string) $eliminatedPlayer['eliminated_at'],
-        (string) $resolvedTurn['bomb_deadline_at']
+        (string) $step5['turn']['bomb_deadline_at']
     );
     check('eliminated placement', (int) $eliminatedPlayer['placement'], 2);
 
@@ -518,6 +617,7 @@ try {
     $winnerRow = matchPlayerRow($pdo, $timeoutMatchId, $timeoutOther);
     check('winner status', $winnerRow['status'], 'winner');
     check('winner placement', (int) $winnerRow['placement'], 1);
+    check('winner keeps 1 life at finish', (int) $winnerRow['lives_remaining'], 1);
 
     check('room finished', roomOf($pdo, $timeoutCode)['status'], 'finished');
 
@@ -526,6 +626,7 @@ try {
     $statsWinner = $statsWinner->fetch();
     check('winner stats matches_played', (int) $statsWinner['matches_played'], 1);
     check('winner stats wins', (int) $statsWinner['wins'], 1);
+    check('winner stats no eliminations', (int) $statsWinner['eliminations'], 0);
     check('winner stats best_placement', (int) $statsWinner['best_placement'], 1);
 
     $statsLoser = $pdo->prepare('SELECT matches_played, wins, eliminations, best_placement FROM bp_player_stats WHERE player_id = ?');
@@ -537,7 +638,7 @@ try {
     check('loser stats best_placement', (int) $statsLoser['best_placement'], 2);
 
     // -----------------------------------------------------------------------
-    // 7. Timeout idempotency and no double elimination
+    // 7. Timeout idempotency and no double life loss / elimination
     // -----------------------------------------------------------------------
     [$iaA, $iaB] = $take(2);
     $idemTimeout = startReadyMatch($roomModel, [$iaA, $iaB], $T0);
@@ -545,19 +646,60 @@ try {
     $idemTimeoutMatch = matchOfRoom($pdo, $idemTimeoutCode);
     $idemTimeoutMatchId = (int) $idemTimeoutMatch['id'];
     $idemTimeoutTurn = turnOf($pdo, (int) $idemTimeoutMatch['current_turn_id']);
+    $idemTimeoutPlayer = (int) $idemTimeoutTurn['player_id'];
     $idemPast = BombPartyClock::addMilliseconds((string) $idemTimeoutTurn['hard_deadline_at'], 1000);
     $idemRoomId = (int) roomOf($pdo, $idemTimeoutCode)['id'];
 
     $resolve1 = $matchModel->resolveDueTurn($idemRoomId, $idemPast);
     check('first resolve resolves turn', $resolve1['status'], 'resolved');
     $resolve2 = $matchModel->resolveDueTurn($idemRoomId, $idemPast);
-    checkTrue(
-        'second resolve is a no-op',
-        in_array($resolve2['status'], ['not_playing', 'no_due_turn', 'already_resolved'], true)
+    check('second resolve is a no-op', $resolve2['status'], 'not_due');
+    check(
+        'repeat resolve does not double-decrement lives',
+        (int) matchPlayerRow($pdo, $idemTimeoutMatchId, $idemTimeoutPlayer)['lives_remaining'],
+        2
+    );
+    check('match continues after one timeout', matchOfRoom($pdo, $idemTimeoutCode)['status'], 'playing');
+
+    // Drive the remaining turns to their deadlines until the third timeout of
+    // one player eliminates them. Each timeout must decrement exactly one life.
+    $timeoutCounts = [$idemTimeoutPlayer => 1];
+    $finalStep = null;
+    for ($guard = 0; $guard < 6; $guard++) {
+        if (matchOfRoom($pdo, $idemTimeoutCode)['status'] !== 'playing') {
+            break;
+        }
+        $step = timeoutCurrentTurn($matchModel, $pdo, $idemTimeoutCode);
+        check('follow-up timeout resolved #' . ($guard + 2), $step['resolution']['status'], 'resolved');
+        $actor = (int) $step['turn']['player_id'];
+        $timeoutCounts[$actor] = ($timeoutCounts[$actor] ?? 0) + 1;
+        $actorRow = matchPlayerRow($pdo, $idemTimeoutMatchId, $actor);
+        $expectedLives = 3 - $timeoutCounts[$actor];
+        check('timeout #' . $timeoutCounts[$actor] . ' decrements exactly one life', (int) $actorRow['lives_remaining'], $expectedLives);
+        if ($expectedLives > 0) {
+            check('timeout #' . $timeoutCounts[$actor] . ' keeps player alive', $actorRow['status'], 'alive');
+        } else {
+            check('third timeout eliminates player', $actorRow['status'], 'eliminated');
+            check('eliminated player lives stay at zero', (int) $actorRow['lives_remaining'], 0);
+            $finalStep = $step;
+        }
+    }
+
+    check('elimination required exactly three timeouts', max($timeoutCounts), 3);
+    check('match finished after elimination', matchOfRoom($pdo, $idemTimeoutCode)['status'], 'finished');
+
+    // Re-resolving after the match finished must not touch lives or placements.
+    $repeatPast = $finalStep !== null ? $finalStep['now'] : $idemPast;
+    $resolveAgain = $matchModel->resolveDueTurn($idemRoomId, $repeatPast);
+    check('resolve after finish is not_playing', $resolveAgain['status'], 'not_playing');
+    check(
+        'eliminated player lives stay at zero after repeat',
+        (int) matchPlayerRow($pdo, $idemTimeoutMatchId, $idemTimeoutPlayer)['lives_remaining'],
+        0
     );
 
-    // A two-player timeout ends the match: the survivor becomes "winner", so
-    // there is no "alive" row left. Verify the split instead.
+    // A two-player timeout finish: the survivor becomes "winner", so there is
+    // no "alive" row left. Verify the split instead.
     $winnerRows = $pdo->prepare('SELECT COUNT(*) FROM bp_match_players WHERE match_id = ? AND status = \'winner\'');
     $winnerRows->execute([$idemTimeoutMatchId]);
     check('exactly one winner after timeout', (int) $winnerRows->fetchColumn(), 1);
@@ -588,6 +730,7 @@ try {
     $forfeitRow = matchPlayerRow($pdo, $leaveMatchId, $leavePlayer);
     check('forfeited player eliminated', $forfeitRow['status'], 'eliminated');
     check('forfeit reason left', $forfeitRow['eliminated_reason'], 'left');
+    check('forfeit zeroes remaining lives', (int) $forfeitRow['lives_remaining'], 0);
 
     $leaveMatchAfter = matchOfRoom($pdo, $leaveCode);
     check('match finished after forfeit to one', (int) $leaveMatchAfter['alive_count'], 1);
@@ -686,6 +829,7 @@ try {
     check('waiting player interval 4000', (int) $pollWaitingRes['state']['next_poll_ms'], 4000);
 
     $state = $pollCurrentRes['state'];
+    $pollFirstPlayer = (int) turnOf($pdo, (int) $pollMatch['current_turn_id'])['player_id'];
     checkTrue('state has match block', isset($state['match']));
     checkTrue('state has words block', array_key_exists('words', $state));
     checkTrue('state has result block', array_key_exists('result', $state));
@@ -694,6 +838,10 @@ try {
     checkTrue('state match ready_at present', is_string($state['match']['ready_at']));
     checkTrue('state match bomb_deadline present', is_string($state['match']['bomb_deadline_at']));
     checkTrue('state does not leak hard_deadline', !array_key_exists('hard_deadline_at', $state['match']));
+    check('state reports starting lives', (int) $state['match']['starting_lives'], 3);
+    check('state reports first_player_id', (int) $state['match']['first_player_id'], $pollFirstPlayer);
+    checkTrue('state flags first turn on turn 1', $state['match']['is_first_turn'], true);
+    check('state you lives_remaining', (int) $state['you']['lives_remaining'], 3);
 
     $playerEntry = null;
     foreach ($state['players'] as $entry) {
@@ -705,36 +853,58 @@ try {
     checkTrue('current player flagged is_current', is_array($playerEntry) && $playerEntry['is_current'] === true);
     checkTrue('player entry has status', is_array($playerEntry) && array_key_exists('status', $playerEntry));
     checkTrue('player entry has words_valid', is_array($playerEntry) && array_key_exists('words_valid', $playerEntry));
+    checkTrue('player entry has lives_remaining', is_array($playerEntry) && array_key_exists('lives_remaining', $playerEntry));
+    check('player entry starts with 3 lives', is_array($playerEntry) ? (int) $playerEntry['lives_remaining'] : null, 3);
 
-    // Eliminated player polls at spectator cadence. Use three players so the
-    // match keeps running after one elimination.
+    // Eliminated player polls at spectator cadence. Now that a single timeout
+    // only costs one life, drive timeouts until the first player loses all 3.
+    // Use three players so the match keeps running after one elimination.
     [$elA, $elB, $elC] = $take(3);
     $elimPoll = startReadyMatch($roomModel, [$elA, $elB, $elC], $T0);
     $elimPollCode = $elimPoll['code'];
     $elimPollMatch = matchOfRoom($pdo, $elimPollCode);
-    $elimPollTurn = turnOf($pdo, (int) $elimPollMatch['current_turn_id']);
+    $elimPollMatchId = (int) $elimPollMatch['id'];
     $elimPollPlayer = (int) $elimPollMatch['current_player_id'];
-    $elimPast = BombPartyClock::addMilliseconds((string) $elimPollTurn['hard_deadline_at'], 1000);
-    $matchModel->resolveDueTurn((int) roomOf($pdo, $elimPollCode)['id'], $elimPast);
+    $elimPollNow = $T0;
+    for ($guard = 0; $guard < 12; $guard++) {
+        if (matchPlayerRow($pdo, $elimPollMatchId, $elimPollPlayer)['status'] === 'eliminated') {
+            break;
+        }
+        $step = timeoutCurrentTurn($matchModel, $pdo, $elimPollCode);
+        $elimPollNow = $step['now'];
+    }
 
-    check('three-player match still playing', matchOfRoom($pdo, $elimPollCode)['status'], 'playing');
+    check('three-player match still playing after one elimination', matchOfRoom($pdo, $elimPollCode)['status'], 'playing');
+    check(
+        'poll target eliminated after three timeouts',
+        matchPlayerRow($pdo, $elimPollMatchId, $elimPollPlayer)['status'],
+        'eliminated'
+    );
 
-    $elimPollRes = $roomModel->pollRoom($elimPollPlayer, $elimPollCode, null, $elimPast);
+    $elimPollRes = $roomModel->pollRoom($elimPollPlayer, $elimPollCode, null, $elimPollNow);
     check('eliminated player poll ok', $elimPollRes['status'], 'ok');
     check('eliminated player interval 12000', (int) $elimPollRes['state']['next_poll_ms'], 12000);
     check('eliminated player status in state', $elimPollRes['state']['you']['status'], 'eliminated');
+    check('eliminated player lives in state', (int) $elimPollRes['state']['you']['lives_remaining'], 0);
 
     // Finished room: still returns state and slow-polls (Phase 4.9d) so a
-    // rematch request is noticed while the result is on screen.
+    // rematch request is noticed while the result is on screen. Two players
+    // need three timeouts each/one before the match finishes via elimination.
     [$fA, $fB] = $take(2);
     $finished = startReadyMatch($roomModel, [$fA, $fB], $T0);
     $finishedCode = $finished['code'];
     $finishedMatch = matchOfRoom($pdo, $finishedCode);
-    $finishedTurn = turnOf($pdo, (int) $finishedMatch['current_turn_id']);
-    $finishedPast = BombPartyClock::addMilliseconds((string) $finishedTurn['hard_deadline_at'], 1000);
-    $matchModel->resolveDueTurn((int) roomOf($pdo, $finishedCode)['id'], $finishedPast);
+    $finishedNow = $T0;
+    for ($guard = 0; $guard < 8; $guard++) {
+        if (matchOfRoom($pdo, $finishedCode)['status'] !== 'playing') {
+            break;
+        }
+        $step = timeoutCurrentTurn($matchModel, $pdo, $finishedCode);
+        $finishedNow = $step['now'];
+    }
+    check('two-player match finishes after lives run out', matchOfRoom($pdo, $finishedCode)['status'], 'finished');
 
-    $finishedPoll = $roomModel->pollRoom((int) $finishedMatch['current_player_id'], $finishedCode, null, $finishedPast);
+    $finishedPoll = $roomModel->pollRoom((int) $finishedMatch['current_player_id'], $finishedCode, null, $finishedNow);
     checkTrue('finished room poll returns state', $finishedPoll['status'] === 'ok');
     check(
         'finished room slow-polls for rematch',
@@ -758,6 +928,11 @@ try {
     $reconnectTurnAfter = turnOf($pdo, (int) $reconnectTurn['id']);
     check('lazy poll resolved the turn', $reconnectTurnAfter['status'], 'expired');
     check('lazy poll kept match playing (3 players)', matchOfRoom($pdo, $reconnectCode)['status'], 'playing');
+    check(
+        'first timeout costs one life on lazy poll',
+        (int) matchPlayerRow($pdo, (int) $reconnectMatch['id'], (int) $reconnectMatch['current_player_id'])['lives_remaining'],
+        2
+    );
 
     // -----------------------------------------------------------------------
     // 13. Config invariants and flag
@@ -770,10 +945,9 @@ try {
         $invariantOk = false;
     }
     check('config invariants hold', $invariantOk, true);
-    checkTrue(
-        'handoff >= waiting poll + 1000',
-        (int) BombPartyConfig::get('timer.handoff_ms') >= (int) BombPartyConfig::get('poll.waiting_ms') + 1000
-    );
+    check('handoff ms is 0 (turn 2+ starts immediately)', (int) BombPartyConfig::get('timer.handoff_ms'), 0);
+    check('first-turn countdown is 5000 ms', (int) BombPartyConfig::get('timer.countdown_ms'), 5000);
+    check('starting lives default is 3', BombPartyConfig::startingLives(), 3);
 } finally {
     if ($qaPlayerIds !== []) {
         $placeholders = implode(',', array_fill(0, count($qaPlayerIds), '?'));

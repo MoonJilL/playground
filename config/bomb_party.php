@@ -5,11 +5,22 @@ declare(strict_types=1);
 /**
  * Bomb Party multiplayer configuration.
  *
- * Values mirror docs/BOMB_PARTY_ARCHITECTURE.md. Feature flag stays false
- * until QA and hosting measurement are complete.
+ * Values mirror docs/BOMB_PARTY_ARCHITECTURE.md. Public mode is enabled
+ * for production; the controlled-test block stays closed.
  */
 return [
-    'enabled' => false,
+    'enabled' => true,
+
+    // Closed by default. A server-local override may provision this block
+    // for a short, exclusive two-player production test. It must never set
+    // the public `enabled` flag at the same time.
+    'controlled_test' => [
+        'enabled' => false,
+        'player_ids' => [],
+        'expires_at' => null, // Strict UTC format: YYYY-MM-DDTHH:MM:SSZ
+        'max_active_rooms' => 1,
+        'max_players_per_room' => 2,
+    ],
 
     'limits' => [
         'max_active_rooms' => 2,
@@ -39,11 +50,18 @@ return [
     ],
 
     'timer' => [
-        'handoff_ms' => 5000,
+        // Phase 9E-2: countdown is only applied to turn 1. Every later turn
+        // starts in the answering phase immediately (handoff_ms must stay 0).
+        'handoff_ms' => 0,
         'countdown_ms' => 5000,
         'fuse_min_ms' => 15000,
         'fuse_max_ms' => 28000,
         'network_grace_ms' => 500,
+    ],
+
+    'lives' => [
+        // Central default for every new match/rematch participant.
+        'default' => 3,
     ],
 
     'match' => [
@@ -65,6 +83,7 @@ return [
     'rate_limits' => [
         'create_per_minute' => 3,
         'join_per_minute' => 10,
+        'list_per_minute' => 30,
         'state_per_second' => 1,
         'ready_per_minute' => 10,
         'start_close_per_minute' => 5,
@@ -79,7 +98,10 @@ return [
 
     'lexicon' => [
         'max_words' => 400000,
-        'min_prompt_word_count' => 20,
+        // Prompt balancing (Phase 9E-2): total candidates and common-word
+        // candidates. The dictionary itself is never modified here.
+        'min_prompt_word_count' => 30,
+        'min_prompt_common_words' => 8,
         'prompt_lengths' => [2, 3],
         'prompt_mix_percent' => [70, 30],
         'acceptance_words' => [

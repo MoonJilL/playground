@@ -112,6 +112,7 @@ function platform_counts(PDO $pdo): array
 $pdo = db();
 $baseline = platform_counts($pdo);
 $migrationFile = $root . '/database/migrations/2026-12-15_phase-4.9a_bomb_party_foundation.sql';
+$livesMigrationFile = $root . '/database/migrations/2026-12-19_phase-9e-2_bomb_party_lives.sql';
 
 // ---------------------------------------------------------------------------
 // 1. Migration and foreign keys
@@ -202,6 +203,39 @@ $tablesAfter = (int) $pdo->query(
 check('migration re-runs without error', $migrationRerunError, null);
 check('migration re-run keeps 9 tables', $tablesAfter, $tablesBefore);
 
+// Phase 9E-2 lives migration: additive column, idempotent on re-run.
+checkTrue('lives migration file exists', is_file($livesMigrationFile));
+$livesColumnStmt = $pdo->query(
+    "SELECT COLUMN_TYPE, COLUMN_DEFAULT, IS_NULLABLE
+     FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'bp_match_players' AND COLUMN_NAME = 'lives_remaining'
+     LIMIT 1"
+);
+$livesColumnRows = $livesColumnStmt->fetchAll(PDO::FETCH_ASSOC);
+$livesColumnStmt->closeCursor();
+$livesColumn = $livesColumnRows[0] ?? null;
+checkTrue('bp_match_players.lives_remaining exists', is_array($livesColumn));
+check('lives_remaining column type', is_array($livesColumn) ? $livesColumn['COLUMN_TYPE'] : null, 'tinyint(3) unsigned');
+check('lives_remaining column default', is_array($livesColumn) ? (int) $livesColumn['COLUMN_DEFAULT'] : null, 3);
+check('lives_remaining is not nullable', is_array($livesColumn) ? $livesColumn['IS_NULLABLE'] : null, 'NO');
+
+$livesMigrationRerunError = null;
+try {
+    foreach (migration_statements($livesMigrationFile) as $statement) {
+        $pdo->exec($statement);
+    }
+} catch (Throwable $exception) {
+    $livesMigrationRerunError = $exception->getMessage();
+}
+check('lives migration re-runs without error', $livesMigrationRerunError, null);
+$livesCountStmt = $pdo->query(
+    "SELECT COUNT(*) FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'bp_match_players' AND COLUMN_NAME = 'lives_remaining'"
+);
+$livesColumnCount = (int) $livesCountStmt->fetchColumn();
+$livesCountStmt->closeCursor();
+check('lives migration re-run keeps one column', $livesColumnCount, 1);
+
 // ---------------------------------------------------------------------------
 // 3. Seed dictionary and prompt integrity
 // ---------------------------------------------------------------------------
@@ -227,13 +261,16 @@ check(
 $activePrompt = $dictionary->getPrompt('an');
 checkTrue('prompt "an" exists', $activePrompt !== null);
 checkTrue('prompt "an" is active', $activePrompt !== null && $activePrompt['is_active'] === 1);
-checkTrue('prompt "an" has >= 20 answers', $activePrompt !== null && $activePrompt['word_count'] >= 20);
+$minPromptWords = (int) BombPartyConfig::get('lexicon.min_prompt_word_count', 30);
+checkTrue('prompt "an" has >= ' . $minPromptWords . ' answers', $activePrompt !== null && $activePrompt['word_count'] >= $minPromptWords);
 checkTrue('active prompt count > 0', $dictionary->countActivePrompts() > 0);
 check(
     'active prompts below minimum',
-    (int) $pdo->query('SELECT COUNT(*) FROM bp_prompts WHERE is_active = 1 AND word_count < 20')->fetchColumn(),
+    (int) $pdo->query('SELECT COUNT(*) FROM bp_prompts WHERE is_active = 1 AND word_count < ' . $minPromptWords)->fetchColumn(),
     0
 );
+check('prompt min word count config', $minPromptWords, 30);
+check('prompt min common words config', BombPartyConfig::get('lexicon.min_prompt_common_words'), 8);
 
 // ---------------------------------------------------------------------------
 // 4. Seed idempotency (re-import one chunk of each seed)
@@ -422,8 +459,10 @@ foreach (glob($tempDir . '/out/*') ?: [] as $dir) {
 check('feature flag default false', BombPartyConfig::enabled(), false);
 check('launch room cap', BombPartyConfig::get('limits.max_active_rooms'), 2);
 check('max players per room', BombPartyConfig::get('limits.max_players_per_room'), 8);
-check('handoff ms', BombPartyConfig::get('timer.handoff_ms'), 5000);
+check('handoff ms', BombPartyConfig::get('timer.handoff_ms'), 0);
+check('countdown ms', BombPartyConfig::get('timer.countdown_ms'), 5000);
 check('waiting poll ms', BombPartyConfig::get('poll.waiting_ms'), 4000);
+check('default lives', BombPartyConfig::startingLives(), 3);
 
 $invariantOk = true;
 try {
@@ -441,7 +480,27 @@ try {
 } catch (Throwable $exception) {
     $invariantFailed = true;
 }
-check('handoff < waiting+1000 rejected', $invariantFailed, true);
+check('non-zero handoff rejected', $invariantFailed, true);
+
+$badLives = BombPartyConfig::all();
+$badLives['lives']['default'] = 0;
+$badLivesFailed = false;
+try {
+    BombPartyConfig::assertInvariants($badLives);
+} catch (Throwable $exception) {
+    $badLivesFailed = true;
+}
+check('zero lives rejected', $badLivesFailed, true);
+
+$badLivesHigh = BombPartyConfig::all();
+$badLivesHigh['lives']['default'] = 11;
+$badLivesHighFailed = false;
+try {
+    BombPartyConfig::assertInvariants($badLivesHigh);
+} catch (Throwable $exception) {
+    $badLivesHighFailed = true;
+}
+check('lives above maximum rejected', $badLivesHighFailed, true);
 
 // ---------------------------------------------------------------------------
 // 11. schema.sql synchronization
@@ -454,6 +513,7 @@ foreach ($expectedTables as $table) {
     }
 }
 check('schema.sql contains all bp tables', $missingInSchema, []);
+checkTrue('schema.sql declares lives_remaining', strpos($schema, '`lives_remaining`') !== false);
 
 // ---------------------------------------------------------------------------
 // 12. Single-player integrity

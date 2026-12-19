@@ -22,6 +22,7 @@ DROP TABLE IF EXISTS `admin_audit_logs`;
 DROP TABLE IF EXISTS `admin_sessions`;
 DROP TABLE IF EXISTS `game_reviews`;
 DROP TABLE IF EXISTS `scores`;
+DROP TABLE IF EXISTS `score_submissions`;
 DROP TABLE IF EXISTS `games`;
 DROP TABLE IF EXISTS `categories`;
 DROP TABLE IF EXISTS `admins`;
@@ -210,6 +211,7 @@ CREATE TABLE `bp_rooms` (
     `host_player_id` BIGINT UNSIGNED NOT NULL,
     `status` ENUM('waiting', 'playing', 'finished', 'abandoned', 'expired') NOT NULL DEFAULT 'waiting',
     `max_players` TINYINT UNSIGNED NOT NULL DEFAULT 8,
+    `language` VARCHAR(10) NOT NULL DEFAULT 'id',
     `active_match_id` BIGINT UNSIGNED NULL DEFAULT NULL,
     `rematch_expires_at` DATETIME(3) NULL DEFAULT NULL,
     `state_version` INT UNSIGNED NOT NULL DEFAULT 0,
@@ -349,6 +351,7 @@ CREATE TABLE `bp_match_players` (
     `placement` TINYINT UNSIGNED NULL DEFAULT NULL,
     `eliminated_reason` ENUM('timeout', 'left', 'abandoned') NULL DEFAULT NULL,
     `words_valid` INT UNSIGNED NOT NULL DEFAULT 0,
+    `lives_remaining` TINYINT UNSIGNED NOT NULL DEFAULT 3,
     `eliminated_at` DATETIME(3) NULL DEFAULT NULL,
     `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     PRIMARY KEY (`id`),
@@ -386,15 +389,19 @@ CREATE TABLE `bp_dictionary` (
     `word` VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     `word_len` TINYINT UNSIGNED NOT NULL,
     `is_common` TINYINT(1) NOT NULL DEFAULT 0,
+    `language` VARCHAR(10) NOT NULL DEFAULT 'id',
     PRIMARY KEY (`word`),
-    KEY `idx_bp_dictionary_len` (`word_len`)
+    KEY `idx_bp_dictionary_len` (`word_len`),
+    KEY `idx_bp_dictionary_language_word` (`language`, `word`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `bp_prompts` (
     `prompt` VARCHAR(3) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     `word_count` INT UNSIGNED NOT NULL DEFAULT 0,
     `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+    `language` VARCHAR(10) NOT NULL DEFAULT 'id',
     `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
     PRIMARY KEY (`prompt`),
-    KEY `idx_bp_prompts_active_count` (`is_active`, `word_count`)
+    KEY `idx_bp_prompts_active_count` (`is_active`, `word_count`),
+    KEY `idx_bp_prompts_language_active_count` (`language`, `is_active`, `word_count`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

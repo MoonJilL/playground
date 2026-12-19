@@ -257,16 +257,16 @@ Fondasi multiplayer Phase 4.9a. Detail kolom, aturan, dan query ada di `docs/BOM
 | `bp_rooms` | `code` CHAR(6) unique, `host_player_id` FK, `status`, `rematch_expires_at`, `state_version`, `expires_at` | Room 6 digit; `active_match_id` adalah referensi logis tanpa FK; `rematch_expires_at` (Phase 4.9d) NULL tanpa permintaan rematch |
 | `bp_room_players` | unique `(room_id, player_id)`, unique `(room_id, seat_no)`, `role`, `status`, `ready` | Seat 0–7; spectator `seat_no = NULL`; `ready` untuk lobby |
 | `bp_matches` | `room_id` FK, `status`, `current_turn_id` (logis), `current_player_id`, `winner_player_id`, `settings_json`, `expires_at` | Batas absolut match 15 menit |
-| `bp_match_players` | unique `(match_id, player_id)`, unique `(match_id, seat_no)`, `placement`, `eliminated_reason` | Sumber hasil/placement |
+| `bp_match_players` | unique `(match_id, player_id)`, unique `(match_id, seat_no)`, `placement`, `eliminated_reason`, `lives_remaining` | Sumber hasil/placement dan sisa nyawa (default 3; timeout -1; eliminasi saat 0) |
 | `bp_turns` | unique `(match_id, turn_no)`, `status`, `created_at`, `ready_at`, `fuse_ms`, `bomb_deadline_at`, `hard_deadline_at`, `resolution` | Jadwal diisi saat INSERT; tidak pernah di-update |
 | `bp_words` | unique `(match_id, word)`, unique `(turn_id, player_id)`, unique `(player_id, client_action_id)` | Satu kata valid per turn/pemain; idempotensi retry |
 | `bp_dictionary` | `word` PK, `word_len`, `is_common` | Hanya `^[a-z]{3,32}$`; diisi seed, read-only runtime |
-| `bp_prompts` | `prompt` PK, `word_count`, `is_active` | Aktif jika `word_count >= 20` |
+| `bp_prompts` | `prompt` PK, `word_count`, `is_active` | Aktif jika `word_count >= 30` dan minimal 8 kata umum (`bp_dictionary.is_common = 1`); dievaluasi oleh `tools/evaluate-bomb-party-prompts.php` |
 | `bp_player_stats` | `player_id` PK FK, `matches_played`, `wins`, `eliminations`, `words_valid`, `best_placement` | Tidak ikut dihapus saat room dibersihkan |
 
 Rules:
 - Tabel `bp_*` tidak mengubah `players`, `games`, `scores`, atau `score_submissions`; Bomb Party tidak memakai `play_nonce`.
-- Migration additive per fase: `2026-12-15_phase-4.9a_bomb_party_foundation.sql` (tabel), `2026-12-15_phase-4.9b_bomb_party_lobby.sql` (`bp_room_players.ready`), `2026-12-17_phase-4.9d_bomb_party_rematch.sql` (`bp_rooms.rematch_expires_at`). Semuanya idempotent dan tidak mengubah tabel platform.
+- Migration additive per fase: `2026-12-15_phase-4.9a_bomb_party_foundation.sql` (tabel), `2026-12-15_phase-4.9b_bomb_party_lobby.sql` (`bp_room_players.ready`), `2026-12-17_phase-4.9d_bomb_party_rematch.sql` (`bp_rooms.rematch_expires_at`), `2026-12-19_phase-9e-2_bomb_party_lives.sql` (`bp_match_players.lives_remaining` TINYINT UNSIGNED NOT NULL DEFAULT 3). Semuanya idempotent dan tidak mengubah tabel platform.
 - `bp_rooms.active_match_id`, `bp_matches.current_turn_id`, dan `bp_matches.current_player_id` sengaja tidak memakai FK melingkar (kecuali `current_player_id` ke `players`).
 - Data room/turn bersifat ephemeral dan dibersihkan lazy tanpa cron; `bp_player_stats` dipertahankan.
 - Kamus dan prompt diisi dari `database/seeds/bomb-party/` (hasil `tools/build-bomb-party-lexicon.php`), bukan dari `seed.sql`.
@@ -520,7 +520,7 @@ Jangan menerima `player_id` sebagai satu-satunya bukti identitas. Gunakan token 
 4. Pilih database tersebut.
 5. Import `database/schema.sql`.
 6. Import `database/seed.sql` untuk data kategori dan game awal.
-7. Periksa apakah tabel platform dan tabel `bp_*` sudah terbentuk. Untuk database yang sudah berjalan, terapkan migrasi di `database/migrations/` secara berurutan sebagai ganti import ulang schema. Phase 4.8 menambahkan `2026-12-11_phase-4.8_game_reviews.sql`; Phase 5.1 menambahkan `2026-12-11_phase-5.1_score_submissions.sql`; Phase 4.9a menambahkan `2026-12-15_phase-4.9a_bomb_party_foundation.sql` (9 tabel `bp_*` additive, aman dijalankan ulang); Phase 4.9b menambahkan `2026-12-15_phase-4.9b_bomb_party_lobby.sql` (kolom `ready`, idempotent); Phase 4.9d menambahkan `2026-12-17_phase-4.9d_bomb_party_rematch.sql` (kolom `rematch_expires_at`, idempotent). Tidak ada data existing yang perlu dihapus atau diubah.
+7. Periksa apakah tabel platform dan tabel `bp_*` sudah terbentuk. Untuk database yang sudah berjalan, terapkan migrasi di `database/migrations/` secara berurutan sebagai ganti import ulang schema. Phase 4.8 menambahkan `2026-12-11_phase-4.8_game_reviews.sql`; Phase 5.1 menambahkan `2026-12-11_phase-5.1_score_submissions.sql`; Phase 4.9a menambahkan `2026-12-15_phase-4.9a_bomb_party_foundation.sql` (9 tabel `bp_*` additive, aman dijalankan ulang); Phase 4.9b menambahkan `2026-12-15_phase-4.9b_bomb_party_lobby.sql` (kolom `ready`, idempotent); Phase 4.9d menambahkan `2026-12-17_phase-4.9d_bomb_party_rematch.sql` (kolom `rematch_expires_at`, idempotent); Phase 9E-2 menambahkan `2026-12-19_phase-9e-2_bomb_party_lives.sql` (kolom `lives_remaining` default 3, idempotent). Tidak ada data existing yang perlu dihapus atau diubah.
 8. Bomb Party membutuhkan seed kamus dan prompt terpisah: `php tools/build-bomb-party-lexicon.php --load` (menulis chunk SQL ke `database/seeds/bomb-party/` lalu memuatnya secara idempotent). Data pack Hunspell dan lisensinya ada di `database/data/bomb-party/hunspell-id/`. Feature flag `bomb_party.enabled` tetap `false` sampai QA dan pengukuran hosting selesai.
 
 Jangan memasukkan password admin default ke `seed.sql`. Akun admin pertama dibuat menggunakan mekanisme setup token sekali pakai dengan `password_hash()` dan diverifikasi menggunakan `password_verify()`.

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Helpers\BombPartyConfig;
+use App\Helpers\BombPartyAccess;
 use App\Helpers\PlayerIdentity;
 use App\Models\BombPartyRoomModel;
 use App\Models\GameModel;
@@ -23,13 +23,22 @@ class BombPartyController extends BaseController
      */
     public function play(array $params = []): void
     {
-        if (!BombPartyConfig::enabled()) {
+        $player = PlayerIdentity::current();
+        $mode = BombPartyAccess::mode();
+        if ($mode === BombPartyAccess::MODE_DISABLED) {
+            $this->notFound(['path' => current_path()]);
+            return;
+        }
+
+        if ($mode === BombPartyAccess::MODE_CONTROLLED_TEST && !BombPartyAccess::allowsPlayer($player)) {
             $this->notFound(['path' => current_path()]);
             return;
         }
 
         $gameModel = new GameModel();
-        $game = $gameModel->getActiveGameBySlug(self::GAME_SLUG);
+        $game = $mode === BombPartyAccess::MODE_CONTROLLED_TEST
+            ? $gameModel->getGameBySlugIncludingInactive(self::GAME_SLUG)
+            : $gameModel->getActiveGameBySlug(self::GAME_SLUG);
         if ($game === null) {
             $this->notFound(['path' => current_path()]);
             return;
@@ -53,7 +62,6 @@ class BombPartyController extends BaseController
             return $cfg;
         })($entryFile, $game);
 
-        $player = PlayerIdentity::current();
         $now = request_now_db();
 
         $requestedCode = isset($_GET['room']) && is_string($_GET['room']) ? trim($_GET['room']) : '';

@@ -54,12 +54,14 @@ class BombPartyDictionary
     }
 
     /**
-     * Whether the word exists in the Indonesian dictionary.
+     * Whether the word exists in the dictionary for the given language.
+     *
+     * @param string $language Language tag ('id', 'en'). Defaults to 'id'.
      */
-    public function exists(string $word): bool
+    public function exists(string $word, string $language = 'id'): bool
     {
-        $stmt = $this->pdo->prepare('SELECT 1 FROM bp_dictionary WHERE word = ? LIMIT 1');
-        $stmt->execute([$word]);
+        $stmt = $this->pdo->prepare('SELECT 1 FROM bp_dictionary WHERE word = ? AND language = ? LIMIT 1');
+        $stmt->execute([$word, $language]);
 
         return $stmt->fetchColumn() !== false;
     }
@@ -123,9 +125,11 @@ class BombPartyDictionary
      * Order matches docs/BOMB_PARTY_ARCHITECTURE.md section 7.2:
      * format, prompt, dictionary, uniqueness.
      *
+     * @param string $language Language tag for dictionary lookup ('id', 'en').
+     * @param int|null $matchId
      * @return array{valid: bool, code: string}
      */
-    public function validateAnswer(string $word, string $prompt, ?int $matchId = null): array
+    public function validateAnswer(string $word, string $prompt, string $language = 'id', ?int $matchId = null): array
     {
         if (!self::isValidFormat($word)) {
             return ['valid' => false, 'code' => self::ERROR_INVALID_FORMAT];
@@ -135,7 +139,7 @@ class BombPartyDictionary
             return ['valid' => false, 'code' => self::ERROR_NO_PROMPT];
         }
 
-        if (!$this->exists($word)) {
+        if (!$this->exists($word, $language)) {
             return ['valid' => false, 'code' => self::ERROR_NOT_FOUND];
         }
 

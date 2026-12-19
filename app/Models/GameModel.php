@@ -18,10 +18,27 @@ class GameModel
     /**
      * Fetch active featured games ordered by sort_order.
      *
+     * Preferred slugs (e.g. ['bomb-party', 'dungeon-escape']) are pinned to the
+     * top in the given order before the regular sort_order ordering.
+     *
+     * @param array<string> $preferredSlugs Slugs to pin first, in order.
      * @return array<int, array<string, mixed>>
      */
-    public function getActiveFeatured(int $limit = 2): array
+    public function getActiveFeatured(int $limit = 2, array $preferredSlugs = []): array
     {
+        $preferredSlugs = array_values(array_filter($preferredSlugs, static fn (string $s): bool => $s !== ''));
+
+        // Build CASE expression: preferred slugs get priority 0,1,2... in order,
+        // all other featured games get priority N (after the preferred ones).
+        $whenClauses = [];
+        $priority = 0;
+        foreach ($preferredSlugs as $slug) {
+            $whenClauses[] = 'WHEN ? THEN ' . $priority++;
+        }
+        $caseSql = $whenClauses !== []
+            ? 'CASE g.slug ' . implode(' ', $whenClauses) . ' ELSE ' . $priority . ' END'
+            : '1';
+
         $sql = '
             SELECT
                 g.id,
@@ -41,12 +58,16 @@ class GameModel
             LEFT JOIN categories AS c ON c.id = g.category_id
             WHERE g.is_active = 1
               AND g.is_featured = 1
-            ORDER BY g.sort_order ASC, g.title ASC
-            LIMIT :limit
+            ORDER BY ' . $caseSql . ', g.sort_order ASC, g.title ASC
+            LIMIT ?
         ';
 
         $stmt = $this->pdo->prepare($sql);
-        $stmt->bindValue(':limit', max(1, $limit), PDO::PARAM_INT);
+        $bindIndex = 1;
+        foreach ($preferredSlugs as $slug) {
+            $stmt->bindValue($bindIndex++, $slug, PDO::PARAM_STR);
+        }
+        $stmt->bindValue($bindIndex, max(1, $limit), PDO::PARAM_INT);
         $stmt->execute();
 
         return $stmt->fetchAll();
@@ -225,6 +246,48 @@ class GameModel
             LEFT JOIN categories AS c ON c.id = g.category_id
             WHERE g.slug = :slug
               AND g.is_active = 1
+            LIMIT 1
+        ';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->bindValue(':slug', $slug, PDO::PARAM_STR);
+        $stmt->execute();
+
+        $game = $stmt->fetch();
+
+        return $game === false ? null : $game;
+    }
+
+    /**
+     * Fetch a game by slug without requiring the public active flag.
+     *
+     * This is only for an explicitly authorized controlled-test page. Public
+     * catalog and detail consumers must continue using getActiveGameBySlug().
+     *
+     * @return array<string, mixed>|null
+     */
+    public function getGameBySlugIncludingInactive(string $slug): ?array
+    {
+        $sql = '
+            SELECT
+                g.id,
+                g.category_id,
+                g.title,
+                g.slug,
+                g.description,
+                g.instructions,
+                g.controls,
+                g.thumbnail,
+                g.game_path,
+                g.is_featured,
+                g.sort_order,
+                g.created_at,
+                g.updated_at,
+                c.name AS category_name,
+                c.slug AS category_slug
+            FROM games AS g
+            LEFT JOIN categories AS c ON c.id = g.category_id
+            WHERE g.slug = :slug
             LIMIT 1
         ';
 

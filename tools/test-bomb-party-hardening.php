@@ -210,7 +210,7 @@ function startReadyMatch(BombPartyRoomModel $roomModel, array $playerIds, string
     $hostId = $playerIds[0];
     $count = count($playerIds);
 
-    $created = $roomModel->createRoom($hostId, $count, $now);
+    $created = $roomModel->createRoom($hostId, $count, $now, 100);
     $code = (string) $created['code'];
 
     foreach (array_slice($playerIds, 1) as $playerId) {
@@ -307,16 +307,22 @@ function newActionId(): string
 }
 
 /**
- * Resolve the active turn as timed out, eliminating its player. Unlike a
- * forfeit this keeps the player's room membership (status 'eliminated', not
- * 'left') and never transfers host, so the room stays rematch-eligible.
+ * Resolve overdue turns until the match finishes. Unlike a forfeit this keeps
+ * the players' room memberships (status 'eliminated', not 'left') and never
+ * transfers host, so the room stays rematch-eligible. With Phase 9E-2 lives a
+ * two-player match needs up to five timeouts (3 for one player, 2 for the other).
  */
 function finishMatchByTimeout(PDO $pdo, BombPartyMatchModel $matchModel, string $code): void
 {
-    $match = matchOfRoom($pdo, $code);
-    $turn = turnOf($pdo, (int) $match['current_turn_id']);
-    $past = BombPartyClock::addMilliseconds((string) $turn['hard_deadline_at'], 1000);
-    $matchModel->resolveDueTurn((int) roomOf($pdo, $code)['id'], $past);
+    for ($guard = 0; $guard < 20; $guard++) {
+        $match = matchOfRoom($pdo, $code);
+        if ($match === null || $match['status'] !== 'playing') {
+            return;
+        }
+        $turn = turnOf($pdo, (int) $match['current_turn_id']);
+        $past = BombPartyClock::addMilliseconds((string) $turn['hard_deadline_at'], 1000);
+        $matchModel->resolveDueTurn((int) roomOf($pdo, $code)['id'], $past);
+    }
 }
 
 /**
@@ -406,7 +412,7 @@ try {
 
     // Rematch only from a finished match (try on a waiting room).
     [$wHost] = $take(1);
-    $waitRoom = $roomModel->createRoom($wHost, 2, $T0);
+    $waitRoom = $roomModel->createRoom($wHost, 2, $T0, 100);
     $waitCode = (string) $waitRoom['code'];
     $waitRematch = $matchModel->requestRematch($wHost, $waitCode, $T0);
     check('rematch needs finished match', $waitRematch['status'], 'match_not_finished');
@@ -462,10 +468,13 @@ try {
     check('old match winner unchanged', (int) $oldMatchNow['winner_player_id'], $oldWinnerId);
     check('old match finished_at unchanged', $oldMatchNow['finished_at'], $oldMatchSnapshot['finished_at']);
 
-    // New match participants are fresh rows.
+    // New match participants are fresh rows and lives reset to 3.
     $newParticipants = $pdo->prepare('SELECT COUNT(*) FROM bp_match_players WHERE match_id = ?');
     $newParticipants->execute([$newMatchId]);
     check('new match has 2 participants', (int) $newParticipants->fetchColumn(), 2);
+    $newLives = $pdo->prepare('SELECT lives_remaining FROM bp_match_players WHERE match_id = ?');
+    $newLives->execute([$newMatchId]);
+    check('rematch resets lives to 3', array_values(array_unique(array_map('intval', $newLives->fetchAll(PDO::FETCH_COLUMN)))), [3]);
     $oldParticipants = $pdo->prepare('SELECT COUNT(*) FROM bp_match_players WHERE match_id = ?');
     $oldParticipants->execute([$remMatchId]);
     check('old match participants intact', (int) $oldParticipants->fetchColumn(), 2);
@@ -534,7 +543,7 @@ try {
 
     // Spectator cannot rematch-ready.
     [$vHost, $vPlayer, $vSpec] = $take(3);
-    $specRoom = $roomModel->createRoom($vHost, 2, $T0);
+    $specRoom = $roomModel->createRoom($vHost, 2, $T0, 100);
     $specCode = (string) $specRoom['code'];
     $roomModel->joinRoom($vPlayer, $specCode, $T0);
     $roomModel->joinRoom($vSpec, $specCode, $T0); // full -> spectator
@@ -556,7 +565,7 @@ try {
     // D. Kick (lobby only, host only)
     // =======================================================================
     [$kHost, $kP1, $kP2] = $take(3);
-    $kickRoom = $roomModel->createRoom($kHost, 8, $T0);
+    $kickRoom = $roomModel->createRoom($kHost, 8, $T0, 100);
     $kickCode = (string) $kickRoom['code'];
     $roomModel->joinRoom($kP1, $kickCode, $T0);
     $roomModel->joinRoom($kP2, $kickCode, $T0);
@@ -599,7 +608,7 @@ try {
     // Kick is rejected during a match. Use fresh players so the host is not
     // still tied to the previous lobby room.
     [$kmHost, $kmP1] = $take(2);
-    $kickMatchRoom = $roomModel->createRoom($kmHost, 8, $T0);
+    $kickMatchRoom = $roomModel->createRoom($kmHost, 8, $T0, 100);
     $kickMatchCode = (string) $kickMatchRoom['code'];
     $roomModel->joinRoom($kmP1, $kickMatchCode, $T0);
     $roomModel->setReady($kmHost, $kickMatchCode, true, $T0);
@@ -630,10 +639,11 @@ try {
     $idPlayer = (int) $idMatch['current_player_id'];
     $idWord = findValidWord($pdo, (string) $idTurn['prompt']);
     $idAction = newActionId();
+    $idReady = BombPartyClock::addMilliseconds((string) $idTurn['ready_at'], 100);
 
-    $idFirst = $matchModel->submitWord($idPlayer, $idCode, (int) $idTurn['id'], $idWord, $idAction, $T0);
+    $idFirst = $matchModel->submitWord($idPlayer, $idCode, (int) $idTurn['id'], $idWord, $idAction, $idReady);
     check('idempotent first accepted', $idFirst['status'], 'accepted');
-    $idRetry = $matchModel->submitWord($idPlayer, $idCode, (int) $idTurn['id'], $idWord, $idAction, $T0);
+    $idRetry = $matchModel->submitWord($idPlayer, $idCode, (int) $idTurn['id'], $idWord, $idAction, $idReady);
     check('idempotent retry duplicate', $idRetry['status'], 'duplicate');
     check('idempotent retry adds no word', countWords($pdo, (int) $idMatch['id']), 1);
 
@@ -647,6 +657,7 @@ try {
     $raceTurn = turnOf($pdo, (int) $raceMatch['current_turn_id']);
     $racePlayer = (int) $raceMatch['current_player_id'];
     $raceWord = findValidWord($pdo, (string) $raceTurn['prompt']);
+    $raceNow = BombPartyClock::addMilliseconds((string) $raceTurn['ready_at'], 100);
 
     $barrier = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'bp-hard-barrier-' . bin2hex(random_bytes(4));
 
@@ -656,7 +667,7 @@ try {
         'turn' => (int) $raceTurn['id'],
         'word' => $raceWord,
         'action' => newActionId(),
-        'now' => $T0,
+        'now' => $raceNow,
         'barrier' => $barrier,
     ], $barrier);
     $workerB = spawnWorker('submit', [
@@ -665,7 +676,7 @@ try {
         'turn' => (int) $raceTurn['id'],
         'word' => $raceWord,
         'action' => newActionId(),
-        'now' => $T0,
+        'now' => $raceNow,
         'barrier' => $barrier,
     ], $barrier);
 
@@ -724,9 +735,17 @@ try {
     $resolvedCount = count(array_filter([$toStatusA, $toStatusB], static fn ($s) => $s === 'resolved'));
     check('concurrent timeout: exactly one resolved', $resolvedCount, 1);
 
+    // With Phase 9E-2 lives one timeout only costs one life: no elimination
+    // and no double decrement even though two workers raced.
+    $toLoserLives = $pdo->prepare('SELECT lives_remaining, status FROM bp_match_players WHERE match_id = ? AND player_id = ?');
+    $toLoserLives->execute([$toMatchId, (int) $toTurn['player_id']]);
+    $toLoserRow = $toLoserLives->fetch();
+    check('concurrent timeout: one life lost only', (int) $toLoserRow['lives_remaining'], 2);
+    check('concurrent timeout: still alive', $toLoserRow['status'], 'alive');
     $toElim = $pdo->prepare('SELECT COUNT(*) FROM bp_match_players WHERE match_id = ? AND status = \'eliminated\'');
     $toElim->execute([$toMatchId]);
-    check('concurrent timeout: one elimination', (int) $toElim->fetchColumn(), 1);
+    check('concurrent timeout: no elimination on first timeout', (int) $toElim->fetchColumn(), 0);
+    check('concurrent timeout: match still playing', matchOfRoom($pdo, $toCode)['status'], 'playing');
 
     // =======================================================================
     // I. Targeted regression (4.9b/4.9c surfaces touched by 4.9d)

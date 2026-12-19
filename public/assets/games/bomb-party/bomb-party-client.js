@@ -15,6 +15,13 @@ function getCsrfToken() {
     return meta ? (meta.getAttribute('content') || '') : '';
 }
 
+function nowMs() {
+    if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+        return performance.now();
+    }
+    return Date.now();
+}
+
 async function request(path, { method = 'GET', body = null } = {}) {
     const options = {
         method,
@@ -30,11 +37,19 @@ async function request(path, { method = 'GET', body = null } = {}) {
         options.body = JSON.stringify({ ...body, _token: token });
     }
 
+    const startedAt = nowMs();
     let response;
     try {
         response = await fetch(`${getBaseUrl()}/api/bomb-party${path}`, options);
     } catch (_error) {
-        return { ok: false, code: 'NETWORK_ERROR', error: 'Network error. Check your connection.' };
+        return {
+            ok: false,
+            code: 'NETWORK_ERROR',
+            error: 'Network error. Check your connection.',
+            status: 0,
+            rtt_ms: Math.round(nowMs() - startedAt),
+            client_received_at: Date.now(),
+        };
     }
 
     let data = null;
@@ -49,15 +64,21 @@ async function request(path, { method = 'GET', body = null } = {}) {
     }
 
     data.status = response.status;
+    data.rtt_ms = Math.max(0, Math.round(nowMs() - startedAt));
+    data.client_received_at = Date.now();
     return data;
 }
 
 export const bombPartyApi = {
-    createRoom(maxPlayers = 8) {
-        return request('/rooms', { method: 'POST', body: { max_players: maxPlayers } });
+    createRoom(maxPlayers = 8, language = 'id') {
+        return request('/rooms', { method: 'POST', body: { max_players: maxPlayers, language } });
     },
     joinRoom(code) {
         return request('/rooms/join', { method: 'POST', body: { code } });
+    },
+    listRooms(limit = 20) {
+        const query = `?limit=${Math.max(1, Math.min(50, Number(limit) || 20))}`;
+        return request('/rooms/list' + query);
     },
     getState(code, sinceVersion = null) {
         const query = Number.isInteger(sinceVersion) ? `?since_version=${sinceVersion}` : '';
@@ -186,6 +207,16 @@ export function createLobbyPoller({ fetchState, onState, onUnchanged, onClosed, 
         }
 
         if (['ROOM_CLOSED', 'NOT_A_MEMBER', 'ROOM_NOT_FOUND'].includes(result.code)) {
+            stop();
+            if (onClosed) {
+                onClosed(result);
+            }
+            return;
+        }
+
+        // A disabled or expired server gate is terminal. Stop immediately so
+        // an open test tab cannot keep consuming hosting hits after shutdown.
+        if (result.code === 'FEATURE_DISABLED') {
             stop();
             if (onClosed) {
                 onClosed(result);

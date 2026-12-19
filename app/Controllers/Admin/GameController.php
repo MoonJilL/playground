@@ -6,6 +6,7 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Helpers\AdminAuth;
+use App\Helpers\BombPartyConfig;
 use App\Models\AdminCategoryModel;
 use App\Models\AdminGameModel;
 use App\Models\AdminModel;
@@ -181,6 +182,20 @@ class GameController extends BaseController
             return;
         }
 
+        $existingSlug = (string) ($existing['slug'] ?? '');
+        $touchesBombParty = $existingSlug === 'bomb-party' || (string) $input['slug'] === 'bomb-party';
+        if ($touchesBombParty && (int) $input['is_active'] === 1 && !BombPartyConfig::enabled()) {
+            $this->renderFormError(
+                $admin,
+                'edit',
+                $input,
+                $categoryModel->listAll(),
+                'Bomb Party cannot be activated while its public feature flag is disabled.',
+                409
+            );
+            return;
+        }
+
         $uploadResult = $this->handleThumbnailUpload((string) $input['slug']);
         if (!$uploadResult['ok']) {
             $this->renderFormError($admin, 'edit', $input, $categoryModel->listAll(), (string) $uploadResult['error'], 422);
@@ -310,6 +325,19 @@ class GameController extends BaseController
         }
 
         $newVal = ((int) ($game[$column] ?? 0) === 1) ? 0 : 1;
+        if (
+            $column === 'is_active'
+            && $newVal === 1
+            && (string) ($game['slug'] ?? '') === 'bomb-party'
+            && !BombPartyConfig::enabled()
+        ) {
+            set_flash('admin_notice', [
+                'type' => 'error',
+                'message' => 'Bomb Party cannot be activated while its public feature flag is disabled.',
+            ]);
+            redirect('/admin/games');
+        }
+
         $gameModel->setFlag($id, $column, $newVal);
 
         $audit = new AdminModel();

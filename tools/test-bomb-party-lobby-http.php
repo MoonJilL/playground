@@ -264,6 +264,8 @@ try {
     // B. Enable locally for QA (temporary, removed in finally)
     // -----------------------------------------------------------------------
     file_put_contents($overrideFile, "<?php\n\nreturn ['enabled' => true];\n");
+    $gameWasActive = (int) $pdo->query("SELECT is_active FROM games WHERE slug = 'bomb-party'")->fetchColumn();
+    $pdo->exec("UPDATE games SET is_active = 1 WHERE slug = 'bomb-party'");
 
     // Missing CSRF
     $noCsrf = $host->postJson('/api/bomb-party/rooms', ['max_players' => 8]);
@@ -380,9 +382,6 @@ try {
     // -----------------------------------------------------------------------
     // C. Page renders when flag on and game row temporarily active
     // -----------------------------------------------------------------------
-    $gameWasActive = (int) $pdo->query("SELECT is_active FROM games WHERE slug = 'bomb-party'")->fetchColumn();
-    $pdo->exec("UPDATE games SET is_active = 1 WHERE slug = 'bomb-party'");
-
     $page = $host->request('GET', '/games/bomb-party/play');
     check('lobby page is 200 when enabled', $page['status'], 200);
     check('lobby page has root', strpos($page['body'], 'data-bp-root') !== false, true);
@@ -397,6 +396,9 @@ try {
     // -----------------------------------------------------------------------
     // D. Join rate limit (last: exhausts the per-IP bucket)
     // -----------------------------------------------------------------------
+    // Re-enable the game row so this remains a room/rate-limit check rather
+    // than another feature-gate check.
+    $pdo->exec("UPDATE games SET is_active = 1 WHERE slug = 'bomb-party'");
     $sawRateLimit = false;
     $joinStatuses = [];
     for ($i = 0; $i < 15 && !$sawRateLimit; $i++) {

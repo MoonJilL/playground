@@ -19,7 +19,7 @@ class HomeController extends BaseController
         $gameModel = new GameModel();
         $categoryModel = new CategoryModel();
 
-        $featuredGames = $gameModel->getActiveFeatured(2);
+        $featuredGames = $gameModel->getActiveFeatured(2, ['bomb-party', 'dungeon-escape']);
         $popularGames = $gameModel->getPopularGames(4, true);
         if (empty($popularGames)) {
             $popularGames = $gameModel->getPopularGames(4, false);

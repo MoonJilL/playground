@@ -47,7 +47,7 @@ class GameController extends BaseController
 
         $featuredGame = null;
         if ($activeCategory === '' && $activeSearch === '') {
-            $featuredGames = $gameModel->getActiveFeatured(1);
+            $featuredGames = $gameModel->getActiveFeatured(1, ['bomb-party', 'dungeon-escape']);
             $featuredGame = $featuredGames[0] ?? null;
         }
 

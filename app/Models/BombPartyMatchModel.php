@@ -153,7 +153,7 @@ class BombPartyMatchModel
                 return ['status' => 'players_not_ready', 'waiting' => $notReady];
             }
 
-            $settings = $this->settingsSnapshot();
+            $settings = $this->settingsSnapshot($room);
             $expiresAt = BombPartyClock::addSeconds($now, (int) BombPartyConfig::get('match.max_match_seconds', 900));
 
             $stmt = $this->pdo->prepare(
@@ -171,25 +171,28 @@ class BombPartyMatchModel
             ]);
             $matchId = (int) $this->pdo->lastInsertId();
 
+            $startingLives = BombPartyConfig::startingLives();
             foreach ($members as $member) {
                 $insert = $this->pdo->prepare(
                     'INSERT INTO bp_match_players
-                        (match_id, player_id, seat_no, status, placement, eliminated_reason, words_valid, eliminated_at, created_at)
-                     VALUES (?, ?, ?, \'alive\', NULL, NULL, 0, NULL, ?)'
+                        (match_id, player_id, seat_no, status, placement, eliminated_reason, words_valid, lives_remaining, eliminated_at, created_at)
+                     VALUES (?, ?, ?, \'alive\', NULL, NULL, 0, ?, NULL, ?)'
                 );
-                $insert->execute([$matchId, (int) $member['player_id'], (int) $member['seat_no'], $now]);
+                $insert->execute([$matchId, (int) $member['player_id'], (int) $member['seat_no'], $startingLives, $now]);
             }
 
-            // The first player is picked at random; later turns follow seat order.
-            $firstIndex = random_int(0, $count - 1);
-            $firstPlayerId = (int) $members[$firstIndex]['player_id'];
+            // The first player is picked uniformly at random (not join order,
+            // host, or player id). Stored as turn 1's player_id so refreshes,
+            // reconnects, and rematches can never re-roll the same match.
+            $firstPlayerId = $this->pickFirstPlayerId($members);
 
             $turn = $this->createTurn(
                 $matchId,
                 1,
                 $firstPlayerId,
                 $now,
-                (int) BombPartyConfig::get('timer.countdown_ms', 5000)
+                (int) BombPartyConfig::get('timer.countdown_ms', 5000),
+                (string) ($room['language'] ?? 'id')
             );
 
             $update = $this->pdo->prepare(
@@ -206,6 +209,32 @@ class BombPartyMatchModel
 
             return ['status' => 'started', 'match_id' => $matchId, 'turn_id' => (int) $turn['id'], 'players' => $count];
         });
+    }
+
+    /**
+     * Pick a match's first player uniformly at random across participants.
+     *
+     * A cryptographic RNG failure falls back deterministically to the first
+     * seat in seat order so match start never crashes; the fallback is safe
+     * and documented but intentionally not used under normal operation.
+     *
+     * @param array<int, array<string, mixed>> $participants
+     */
+    private function pickFirstPlayerId(array $participants): int
+    {
+        $count = count($participants);
+        if ($count === 1) {
+            return (int) $participants[0]['player_id'];
+        }
+
+        try {
+            $index = random_int(0, $count - 1);
+        } catch (Throwable $exception) {
+            error_log('[Bomb Party] first-player RNG failed, using seat-order fallback: ' . $exception->getMessage());
+            $index = 0;
+        }
+
+        return (int) $participants[$index]['player_id'];
     }
 
     // -----------------------------------------------------------------
@@ -239,7 +268,9 @@ class BombPartyMatchModel
             return ['status' => 'room_closed'];
         }
 
-        return $this->transaction(function () use ($playerId, $code, $turnId, $word, $clientActionId, $now): array {
+        $language = (string) ($room['language'] ?? 'id');
+
+        return $this->transaction(function () use ($playerId, $code, $turnId, $word, $clientActionId, $now, $language): array {
             $room = $this->lockRoomByCode($code);
             if ($room === null) {
                 return ['status' => 'room_not_found'];
@@ -294,6 +325,12 @@ class BombPartyMatchModel
             if ($now < (string) $turn['created_at']) {
                 return ['status' => 'turn_not_started'];
             }
+            // Phase 9E-2: the first-turn countdown is enforced by the server.
+            // A word submitted before ready_at is rejected without consuming
+            // the turn; the same deadline still applies afterwards.
+            if ($now < (string) $turn['ready_at']) {
+                return ['status' => 'turn_not_started', 'ready_at' => BombPartyClock::toIso((string) $turn['ready_at'])];
+            }
 
             // The bomb schedule is absolute: an expired turn is resolved here.
             if ($now > (string) $turn['hard_deadline_at']) {
@@ -302,7 +339,7 @@ class BombPartyMatchModel
                 return ['status' => 'turn_expired'];
             }
 
-            $validation = $this->dictionary->validateAnswer($word, (string) $turn['prompt'], (int) $match['id']);
+            $validation = $this->dictionary->validateAnswer($word, (string) $turn['prompt'], $language, (int) $match['id']);
             if (!$validation['valid']) {
                 return [
                     'status' => 'invalid_word',
@@ -511,7 +548,7 @@ class BombPartyMatchModel
             $aliveCount = (int) $match['alive_count'];
             $eliminated = $this->pdo->prepare(
                 'UPDATE bp_match_players
-                 SET status = \'eliminated\', placement = ?, eliminated_reason = \'left\', eliminated_at = ?
+                 SET status = \'eliminated\', lives_remaining = 0, placement = ?, eliminated_reason = \'left\', eliminated_at = ?
                  WHERE match_id = ? AND player_id = ? AND status = \'alive\''
             );
             $eliminated->execute([$aliveCount, $now, (int) $match['id'], $playerId]);
@@ -743,22 +780,23 @@ class BombPartyMatchModel
         $stmt->execute([$roomId, $count, (string) json_encode($settings), $now, $expiresAt]);
         $matchId = (int) $this->pdo->lastInsertId();
 
+        $startingLives = BombPartyConfig::startingLives();
         foreach ($eligible as $candidate) {
             $this->pdo->prepare(
                 'INSERT INTO bp_match_players
-                    (match_id, player_id, seat_no, status, placement, eliminated_reason, words_valid, eliminated_at, created_at)
-                 VALUES (?, ?, ?, \'alive\', NULL, NULL, 0, NULL, ?)'
-            )->execute([$matchId, (int) $candidate['player_id'], (int) $candidate['seat_no'], $now]);
+                    (match_id, player_id, seat_no, status, placement, eliminated_reason, words_valid, lives_remaining, eliminated_at, created_at)
+                 VALUES (?, ?, ?, \'alive\', NULL, NULL, 0, ?, NULL, ?)'
+            )->execute([$matchId, (int) $candidate['player_id'], (int) $candidate['seat_no'], $startingLives, $now]);
         }
 
-        $firstIndex = random_int(0, $count - 1);
-        $firstPlayerId = (int) $eligible[$firstIndex]['player_id'];
+        $firstPlayerId = $this->pickFirstPlayerId($eligible);
         $turn = $this->createTurn(
             $matchId,
             1,
             $firstPlayerId,
             $now,
-            (int) BombPartyConfig::get('timer.countdown_ms', 5000)
+            (int) BombPartyConfig::get('timer.countdown_ms', 5000),
+            (string) ($room['language'] ?? 'id')
         );
 
         $this->pdo->prepare(
@@ -873,6 +911,7 @@ class BombPartyMatchModel
             $matchPlayer = $byPlayer[$playerId];
             $state['players'][$index]['status'] = (string) $matchPlayer['status'];
             $state['players'][$index]['words_valid'] = (int) $matchPlayer['words_valid'];
+            $state['players'][$index]['lives_remaining'] = (int) $matchPlayer['lives_remaining'];
             $state['players'][$index]['placement'] = $matchPlayer['placement'] !== null
                 ? (int) $matchPlayer['placement']
                 : null;
@@ -887,23 +926,39 @@ class BombPartyMatchModel
             if (isset($byPlayer[$youId])) {
                 $state['you']['status'] = (string) $byPlayer[$youId]['status'];
                 $state['you']['words_valid'] = (int) $byPlayer[$youId]['words_valid'];
+                $state['you']['lives_remaining'] = (int) $byPlayer[$youId]['lives_remaining'];
                 $state['you']['placement'] = $byPlayer[$youId]['placement'] !== null
                     ? (int) $byPlayer[$youId]['placement']
                     : null;
             }
         }
 
+        $firstTurnStmt = $this->pdo->prepare(
+            'SELECT player_id FROM bp_turns WHERE match_id = ? AND turn_no = 1 LIMIT 1'
+        );
+        $firstTurnStmt->execute([$matchId]);
+        $firstPlayerId = $firstTurnStmt->fetchColumn();
+        $firstPlayerId = $firstPlayerId !== false ? (int) $firstPlayerId : null;
+
+        $settings = json_decode((string) ($match['settings_json'] ?? ''), true);
+        $startingLives = is_array($settings) && isset($settings['starting_lives'])
+            ? (int) $settings['starting_lives']
+            : BombPartyConfig::startingLives();
+
         $state['match'] = [
             'id' => (int) $match['id'],
             'status' => (string) $match['status'],
             'turn_no' => (int) $match['turn_count'],
             'turn_id' => $turn !== null ? (int) $turn['id'] : null,
+            'is_first_turn' => $turn !== null && (int) $turn['turn_no'] === 1,
+            'first_player_id' => $firstPlayerId,
             'current_player_id' => $currentPlayerId > 0 ? $currentPlayerId : null,
             'prompt' => $turn !== null && $turn['status'] === 'active' ? (string) $turn['prompt'] : null,
             'turn_status' => $turn !== null ? (string) $turn['status'] : null,
             'ready_at' => $turn !== null ? BombPartyClock::toIso((string) $turn['ready_at']) : null,
             'bomb_deadline_at' => $turn !== null ? BombPartyClock::toIso((string) $turn['bomb_deadline_at']) : null,
             'fuse_ms' => $turn !== null ? (int) $turn['fuse_ms'] : null,
+            'starting_lives' => $startingLives,
             'alive_count' => (int) $match['alive_count'],
             'match_expires_at' => BombPartyClock::toIso((string) $match['expires_at']),
             'winner_player_id' => $match['winner_player_id'] !== null ? (int) $match['winner_player_id'] : null,
@@ -998,6 +1053,7 @@ class BombPartyMatchModel
                     ? (string) $matchPlayer['eliminated_reason']
                     : null,
                 'words_valid' => (int) $matchPlayer['words_valid'],
+                'lives_remaining' => (int) $matchPlayer['lives_remaining'],
             ];
         }
 
@@ -1014,8 +1070,8 @@ class BombPartyMatchModel
     // -----------------------------------------------------------------
 
     /**
-     * Resolve the active turn as timed out: eliminate the player and either
-     * create the next turn or finish the match.
+     * Resolve the active turn as timed out: lose one life and either continue,
+     * eliminate the player at zero lives, and create the next turn/finish match.
      *
      * @param array<string, mixed> $room
      * @param array<string, mixed> $match
@@ -1033,12 +1089,44 @@ class BombPartyMatchModel
             return;
         }
 
+        $participantStmt = $this->pdo->prepare(
+            'SELECT status, lives_remaining FROM bp_match_players
+             WHERE match_id = ? AND player_id = ? FOR UPDATE'
+        );
+        $participantStmt->execute([(int) $match['id'], (int) $turn['player_id']]);
+        $participant = $participantStmt->fetch();
+        if (!is_array($participant) || (string) $participant['status'] !== 'alive') {
+            // Defensive: an already-eliminated participant cannot lose lives.
+            $this->createNextTurnLocked($room, $match, $turn, $now);
+            $this->bumpStateVersion((int) $room['id']);
+
+            return;
+        }
+
+        $currentLives = max(0, (int) $participant['lives_remaining']);
+        $newLives = max(0, $currentLives - 1);
+
+        if ($newLives > 0) {
+            // One timeout costs one life; the player remains alive and the turn
+            // advances to the next alive player.
+            $this->pdo->prepare(
+                'UPDATE bp_match_players
+                 SET lives_remaining = ?
+                 WHERE match_id = ? AND player_id = ? AND status = \'alive\''
+            )->execute([$newLives, (int) $match['id'], (int) $turn['player_id']]);
+
+            $this->createNextTurnLocked($room, $match, $turn, $now);
+            $this->bumpStateVersion((int) $room['id']);
+
+            return;
+        }
+
         $aliveCount = (int) $match['alive_count'];
         $eliminatedAt = (string) $turn['bomb_deadline_at'];
 
         $this->pdo->prepare(
             'UPDATE bp_match_players
-             SET status = \'eliminated\', placement = ?, eliminated_reason = \'timeout\', eliminated_at = ?
+             SET lives_remaining = 0, status = \'eliminated\', placement = ?, eliminated_reason = \'timeout\', eliminated_at = ?
              WHERE match_id = ? AND player_id = ? AND status = \'alive\''
         )->execute([$aliveCount, $eliminatedAt, (int) $match['id'], (int) $turn['player_id']]);
 
@@ -1103,7 +1191,8 @@ class BombPartyMatchModel
             (int) $match['turn_count'] + 1,
             $nextPlayerId,
             $createdAt,
-            (int) BombPartyConfig::get('timer.handoff_ms', 5000)
+            0, // Phase 9E-2: turn 2+ starts answering immediately (no handoff countdown).
+            (string) ($room['language'] ?? 'id')
         );
 
         $this->pdo->prepare(
@@ -1120,7 +1209,7 @@ class BombPartyMatchModel
      *
      * @return array<string, mixed>
      */
-    private function createTurn(int $matchId, int $turnNo, int $playerId, string $createdAt, int $handoffMs): array
+    private function createTurn(int $matchId, int $turnNo, int $playerId, string $createdAt, int $handoffMs, string $language): array
     {
         $fuseMin = (int) BombPartyConfig::get('timer.fuse_min_ms', 15000);
         $fuseMax = (int) BombPartyConfig::get('timer.fuse_max_ms', 28000);
@@ -1131,7 +1220,7 @@ class BombPartyMatchModel
         $bombDeadline = BombPartyClock::addMilliseconds($readyAt, $fuseMs);
         $hardDeadline = BombPartyClock::addMilliseconds($bombDeadline, $grace);
 
-        $prompt = $this->selectPrompt($matchId);
+        $prompt = $this->selectPrompt($matchId, $language);
 
         $stmt = $this->pdo->prepare(
             'INSERT INTO bp_turns
@@ -1167,43 +1256,83 @@ class BombPartyMatchModel
 
     /**
      * Pick an active prompt that was not used yet in this match.
+     *
+     * Phase 9E-2 balancing: only prompts curated as active (total >= 30 and
+     * common >= 8 at seed time) are eligible. Length selection follows the
+     * configured 2/3-letter mix so matches do not monotonously produce only
+     * the most common 3-letter combinations. Used prompts are avoided within
+     * the same match; the fallback is the highest-count active prompt.
      */
-    private function selectPrompt(int $matchId): string
+    private function selectPrompt(int $matchId, string $language): string
     {
-        $min = (int) BombPartyConfig::get('lexicon.min_prompt_word_count', 20);
+        $min = (int) BombPartyConfig::get('lexicon.min_prompt_word_count', 30);
 
         $usedStmt = $this->pdo->prepare('SELECT prompt FROM bp_turns WHERE match_id = ?');
         $usedStmt->execute([$matchId]);
-        $used = array_map('strval', $usedStmt->fetchAll(PDO::FETCH_COLUMN));
+        $used = array_values(array_unique(array_map('strval', $usedStmt->fetchAll(PDO::FETCH_COLUMN))));
 
-        if ($used === []) {
-            $stmt = $this->pdo->prepare(
-                'SELECT prompt FROM bp_prompts WHERE is_active = 1 AND word_count >= ? ORDER BY RAND() LIMIT 1'
-            );
-            $stmt->execute([$min]);
-            $prompt = $stmt->fetchColumn();
-            if (is_string($prompt)) {
-                return $prompt;
+        $lengths = array_values(array_map('intval', (array) BombPartyConfig::get('lexicon.prompt_lengths', [2, 3])));
+        $mix = array_values(array_map('intval', (array) BombPartyConfig::get('lexicon.prompt_mix_percent', [70, 30])));
+        $chosenLength = null;
+        if ($lengths !== []) {
+            $weighted = [];
+            $totalWeight = 0;
+            foreach ($lengths as $index => $length) {
+                $weight = max(0, (int) ($mix[$index] ?? 0));
+                if ($length > 0 && $weight > 0) {
+                    $weighted[] = ['length' => $length, 'weight' => $weight];
+                    $totalWeight += $weight;
+                }
             }
-        } else {
-            $placeholders = implode(',', array_fill(0, count($used), '?'));
-            $stmt = $this->pdo->prepare(
-                'SELECT prompt FROM bp_prompts
-                 WHERE is_active = 1 AND word_count >= ? AND prompt NOT IN (' . $placeholders . ')
-                 ORDER BY RAND() LIMIT 1'
-            );
-            $stmt->execute(array_merge([$min], $used));
-            $prompt = $stmt->fetchColumn();
-            if (is_string($prompt)) {
-                return $prompt;
+            if ($totalWeight > 0) {
+                $roll = random_int(1, $totalWeight);
+                $running = 0;
+                foreach ($weighted as $entry) {
+                    $running += $entry['weight'];
+                    if ($roll <= $running) {
+                        $chosenLength = $entry['length'];
+                        break;
+                    }
+                }
             }
         }
 
-        // Every active prompt was used already: reuse the one with most words.
+        $query = function (?int $length) use ($min, $used, $language): ?string {
+            $sql = 'SELECT prompt FROM bp_prompts WHERE is_active = 1 AND word_count >= ? AND language = ?';
+            $params = [$min, $language];
+            if ($length !== null) {
+                $sql .= ' AND LENGTH(prompt) = ?';
+                $params[] = $length;
+            }
+            if ($used !== []) {
+                $placeholders = implode(',', array_fill(0, count($used), '?'));
+                $sql .= ' AND prompt NOT IN (' . $placeholders . ')';
+                $params = array_merge($params, $used);
+            }
+            $sql .= ' ORDER BY RAND() LIMIT 1';
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->execute($params);
+            $prompt = $stmt->fetchColumn();
+
+            return is_string($prompt) ? $prompt : null;
+        };
+
+        $prompt = $query($chosenLength);
+        if ($prompt !== null) {
+            return $prompt;
+        }
+
+        // Requested length exhausted: try any unconsumed eligible active prompt.
+        $prompt = $query(null);
+        if ($prompt !== null) {
+            return $prompt;
+        }
+
+        // Every eligible active prompt was used already: reuse the widest one.
         $stmt = $this->pdo->prepare(
-            'SELECT prompt FROM bp_prompts WHERE is_active = 1 AND word_count >= ? ORDER BY word_count DESC LIMIT 1'
+            'SELECT prompt FROM bp_prompts WHERE is_active = 1 AND word_count >= ? AND language = ? ORDER BY word_count DESC, prompt ASC LIMIT 1'
         );
-        $stmt->execute([$min]);
+        $stmt->execute([$min, $language]);
         $prompt = $stmt->fetchColumn();
 
         return is_string($prompt) ? $prompt : 'an';
@@ -1265,7 +1394,7 @@ class BombPartyMatchModel
 
         $this->pdo->prepare(
             'UPDATE bp_match_players
-             SET status = \'eliminated\', placement = NULL, eliminated_reason = \'abandoned\', eliminated_at = ?
+             SET status = \'eliminated\', lives_remaining = 0, placement = NULL, eliminated_reason = \'abandoned\', eliminated_at = ?
              WHERE match_id = ? AND status = \'alive\''
         )->execute([$now, (int) $match['id']]);
 
@@ -1532,15 +1661,17 @@ class BombPartyMatchModel
     /**
      * @return array<string, int>
      */
-    private function settingsSnapshot(): array
+    private function settingsSnapshot(array $room): array
     {
         return [
-            'handoff_ms' => (int) BombPartyConfig::get('timer.handoff_ms', 5000),
+            'handoff_ms' => (int) BombPartyConfig::get('timer.handoff_ms', 0),
             'countdown_ms' => (int) BombPartyConfig::get('timer.countdown_ms', 5000),
             'fuse_min_ms' => (int) BombPartyConfig::get('timer.fuse_min_ms', 15000),
             'fuse_max_ms' => (int) BombPartyConfig::get('timer.fuse_max_ms', 28000),
             'network_grace_ms' => (int) BombPartyConfig::get('timer.network_grace_ms', 500),
+            'starting_lives' => BombPartyConfig::startingLives(),
             'max_match_seconds' => (int) BombPartyConfig::get('match.max_match_seconds', 900),
+            'language' => (string) ($room['language'] ?? 'id'),
         ];
     }
 

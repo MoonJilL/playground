@@ -2,10 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Helpers\BombPartyAccess;
 use App\Helpers\BombPartyConfig;
 
 /**
- * Bomb Party multiplayer lobby (Phase 4.9b).
+ * Bomb Party multiplayer lobby + arena (Phase 9E-2 redesign).
  *
  * @var array<string, mixed>|null $player
  * @var string $initialRoomCode
@@ -20,7 +21,11 @@ $pollLobby = (int) BombPartyConfig::get('poll.lobby_ms', 4000);
 $backoffValues = array_values((array) BombPartyConfig::get('poll.lobby_backoff_ms', [8000, 15000]));
 $backoffAfter = array_values((array) BombPartyConfig::get('poll.lobby_backoff_after_seconds', [60, 180]));
 $minPlayers = (int) BombPartyConfig::get('limits.min_players_to_start', 2);
-$maxPlayers = (int) BombPartyConfig::get('limits.max_players_per_room', 8);
+$maxPlayers = BombPartyAccess::maxPlayersPerRoom();
+$startingLives = BombPartyConfig::startingLives();
+$roomLanguages = [
+    'id' => 'Indonesian',
+];
 ?>
 
 <section class="bp-lobby-section" aria-labelledby="bp-title">
@@ -38,14 +43,18 @@ $maxPlayers = (int) BombPartyConfig::get('limits.max_players_per_room', 8);
         data-poll-spectator="<?= e((string) BombPartyConfig::get('poll.spectator_ms', 12000)) ?>"
         data-min-players="<?= e((string) $minPlayers) ?>"
         data-max-players="<?= e((string) $maxPlayers) ?>"
+        data-starting-lives="<?= e((string) $startingLives) ?>"
     >
         <header class="bp-hero">
-            <span class="badge badge--accent">Multiplayer Party</span>
+            <span class="bp-hero__kicker">
+                <span class="bp-hero__kicker-dot" aria-hidden="true"></span>
+                Multiplayer Party
+            </span>
             <h1 id="bp-title" class="heading-display bp-hero__title">Bomb Party</h1>
             <p class="bp-hero__tagline">Susun kata, jangan sampai bom meledak.</p>
             <p class="text-sm text-muted bp-hero__sub">
-                Private rooms for 2–8 players. Every player gets a turn with a letter prompt:
-                type one Indonesian word containing it before the fuse burns out.
+                Private rooms for 2–8 players. Everyone brings <?= e((string) $startingLives) ?> lives to the table:
+                type Indonesian words containing the prompt before the fuse runs out, and don't be the last one holding the bomb.
             </p>
         </header>
 
@@ -53,8 +62,13 @@ $maxPlayers = (int) BombPartyConfig::get('limits.max_players_per_room', 8);
 
         <div class="bp-grid">
             <!-- Entry panel: create or join -->
-            <div class="bp-panel surface-card" data-bp-entry>
-                <h2 class="heading-card">Play with Friends</h2>
+            <div class="bp-panel bp-entry surface-card" data-bp-entry>
+                <div class="bp-entry__head">
+                    <span class="bp-entry__icon" aria-hidden="true">
+                        <span></span><span></span><span></span>
+                    </span>
+                    <h2 class="heading-card">Play with Friends</h2>
+                </div>
                 <p class="text-sm text-muted">
                     Create a private room and share the 6-digit code, or join with a code.
                 </p>
@@ -62,6 +76,15 @@ $maxPlayers = (int) BombPartyConfig::get('limits.max_players_per_room', 8);
                 <div class="bp-identity-note alert alert--info" data-bp-identity-note <?= $hasIdentity ? 'hidden' : '' ?>>
                     Set a nickname first so friends can recognize you.
                     <button type="button" class="btn btn--secondary btn--sm" data-bp-set-nickname>Set Nickname</button>
+                </div>
+
+                <div class="bp-create-options surface-card">
+                    <label class="form-label" for="bp-language-select">Game language</label>
+                    <select id="bp-language-select" class="select" data-bp-language-select>
+                        <?php foreach ($roomLanguages as $code => $name): ?>
+                            <option value="<?= e($code) ?>" <?= $code === 'id' ? 'selected' : '' ?>><?= e($name) ?></option>
+                        <?php endforeach; ?>
+                    </select>
                 </div>
 
                 <button type="button" class="btn btn--primary btn--lg btn--block" data-bp-create>
@@ -88,8 +111,21 @@ $maxPlayers = (int) BombPartyConfig::get('limits.max_players_per_room', 8);
                 </form>
             </div>
 
+            <!-- Available Rooms -->
+            <div class="bp-panel bp-room-list surface-card" data-bp-room-list>
+                <div class="bp-room-list__head">
+                    <h2 class="heading-card">Available Rooms</h2>
+                    <span class="bp-room-list__count" data-bp-room-list-count>0</span>
+                </div>
+                <div class="bp-room-list__empty" data-bp-room-list-empty hidden>
+                    <span class="badge badge--secondary">No active rooms</span>
+                    <p class="text-muted text-center">No active rooms available. Create a new room!</p>
+                </div>
+                <ul class="bp-room-list__items" data-bp-room-list-items></ul>
+            </div>
+
             <!-- Room panel -->
-            <div class="bp-panel surface-card bp-room" data-bp-room hidden>
+            <div class="bp-panel bp-room surface-card" data-bp-room hidden>
                 <div class="bp-room__head">
                     <div>
                         <span class="eyebrow">Room Code</span>
@@ -133,102 +169,191 @@ $maxPlayers = (int) BombPartyConfig::get('limits.max_players_per_room', 8);
                 </div>
             </div>
 
-            <!-- Arena panel (Phase 4.9c) -->
-            <div class="bp-panel surface-card bp-arena" data-bp-arena hidden>
-                <div class="bp-arena__head">
-                    <div>
-                        <span class="eyebrow">Room</span>
-                        <p class="bp-room__code bp-room__code--sm" data-bp-arena-code>------</p>
-                    </div>
-                    <div class="bp-arena__meta">
-                        <span class="bp-arena__chip" data-bp-turn-no>Turn 1</span>
-                        <span class="bp-arena__chip" data-bp-alive>0 alive</span>
-                    </div>
+            <!-- Arena panel (Phase 9E-2 "Pixel-Arcade Party") -->
+            <section class="bp-panel bp-arena" data-bp-arena hidden aria-label="Bomb Party arena">
+                <div class="bp-arena__bg" aria-hidden="true">
+                    <span class="bp-arena__bg-glow"></span>
+                    <span class="bp-arena__bg-grid"></span>
                 </div>
 
-                <!-- Active turn -->
-                <div class="bp-arena__turn" data-bp-turn hidden>
-                    <p class="bp-arena__turn-who" data-bp-turn-who aria-live="polite"></p>
-                    <div class="bp-arena__prompt-wrap">
-                        <span class="eyebrow">Prompt</span>
-                        <p class="bp-arena__prompt" data-bp-prompt>??</p>
-                    </div>
-                    <div class="bp-arena__timer-wrap">
-                        <span class="bp-arena__timer" data-bp-timer>--</span>
-                        <div class="bp-arena__fuse" aria-hidden="true">
-                            <span class="bp-arena__fuse-bar" data-bp-fuse-bar></span>
+                <header class="bp-arena__head bp-arena__topbar">
+                    <div class="bp-arena__brand">
+                        <span class="bp-arena__logo" aria-hidden="true">
+                            <span class="bp-arena__logo-bomb"></span>
+                        </span>
+                        <div class="bp-arena__room">
+                            <span class="eyebrow">Room</span>
+                            <p class="bp-room__code bp-room__code--sm" data-bp-arena-code>------</p>
                         </div>
                     </div>
-                </div>
-
-                <!-- Waiting / spectator / eliminated notice -->
-                <div class="bp-arena__notice" data-bp-notice hidden>
-                    <p class="bp-arena__notice-text" data-bp-notice-text></p>
-                </div>
-
-                <!-- Word form -->
-                <form class="bp-arena__form" data-bp-word-form novalidate hidden>
-                    <label class="form-label" for="bp-word-input">Your word</label>
-                    <div class="bp-arena__form-row">
-                        <input
-                            id="bp-word-input"
-                            class="input bp-arena__input"
-                            type="text"
-                            maxlength="32"
-                            autocomplete="off"
-                            autocapitalize="off"
-                            autocorrect="off"
-                            spellcheck="false"
-                            data-bp-word-input
-                        >
-                        <button type="submit" class="btn btn--primary" data-bp-word-submit>Submit</button>
+                    <div class="bp-arena__meta">
+                        <span class="bp-arena__chip bp-arena__chip--turn" data-bp-turn-no>Turn —</span>
+                        <span class="bp-arena__chip bp-arena__chip--alive" data-bp-alive>0 alive</span>
                     </div>
-                    <p class="form-hint">A real Indonesian word that contains the prompt letters.</p>
-                    <p class="bp-arena__feedback" data-bp-word-feedback aria-live="polite"></p>
-                </form>
+                </header>
 
-                <!-- Match result -->
-                <div class="bp-arena__result" data-bp-result hidden>
-                    <p class="bp-arena__result-title" data-bp-result-title></p>
-                    <p class="bp-arena__result-sub" data-bp-result-sub></p>
+                <!-- Result state -->
+                <div class="bp-arena__result bp-result" data-bp-result hidden>
+                    <div class="bp-result__confetti" aria-hidden="true">
+                        <span></span><span></span><span></span><span></span><span></span><span></span>
+                        <span></span><span></span><span></span><span></span><span></span><span></span>
+                    </div>
+                    <div class="bp-result__crest" aria-hidden="true">
+                        <span class="bp-result__burst"></span>
+                        <span class="bp-result__medal">★</span>
+                    </div>
+                    <p class="bp-result__eyebrow" data-bp-result-eyebrow>Match complete</p>
+                    <h2 class="bp-arena__result-title bp-result__title" data-bp-result-title></h2>
+                    <p class="bp-arena__result-sub bp-result__sub" data-bp-result-sub></p>
+
+                    <ul class="bp-result__board" data-bp-result-board aria-label="Final placements"></ul>
 
                     <div class="bp-rematch" data-bp-rematch hidden>
                         <p class="bp-rematch__status" data-bp-rematch-status aria-live="polite"></p>
                         <p class="bp-rematch__timer text-caption" data-bp-rematch-timer></p>
-                        <button type="button" class="btn btn--accent btn--block" data-bp-rematch-request hidden>Rematch</button>
-                        <button type="button" class="btn btn--primary btn--block" data-bp-rematch-ready hidden>I'm Ready</button>
+                        <div class="bp-rematch__actions">
+                            <button type="button" class="btn btn--accent btn--block" data-bp-rematch-request hidden>Rematch</button>
+                            <button type="button" class="btn btn--primary btn--block" data-bp-rematch-ready hidden>I'm Ready</button>
+                        </div>
                     </div>
 
-                    <button type="button" class="btn btn--secondary btn--block" data-bp-result-leave>Back to Lobby</button>
+                    <button type="button" class="btn btn--secondary btn--block bp-result__leave" data-bp-result-leave>Back to Lobby</button>
                 </div>
 
-                <!-- Word history -->
-                <div class="bp-arena__history">
-                    <h2 class="heading-card bp-room__heading">Words This Match</h2>
-                    <ul class="bp-word-list" data-bp-word-list></ul>
-                    <p class="bp-word-empty text-caption" data-bp-word-empty hidden>No words accepted yet.</p>
+                <!-- Live match area -->
+                <div class="bp-arena__grid" data-bp-arena-grid>
+                    <div class="bp-arena__main">
+                        <div class="bp-arena__turn bp-stage" data-bp-turn data-bp-stage data-bp-phase="idle">
+                            <div class="bp-stage__head">
+                                <div class="bp-stage__who">
+                                    <span class="bp-stage__avatar-slot" data-bp-turn-avatar aria-hidden="true"></span>
+                                    <div class="bp-stage__who-text">
+                                        <p class="bp-stage__phase-label" data-bp-phase-label>Get ready</p>
+                                        <p class="bp-arena__turn-who bp-stage__turn-who" data-bp-turn-who aria-live="polite"></p>
+                                    </div>
+                                </div>
+                                <div class="bp-stage__timer-wrap">
+                                    <span class="bp-stage__timer-label">Fuse</span>
+                                    <span class="bp-arena__timer bp-stage__timer" data-bp-timer>--</span>
+                                </div>
+                            </div>
+
+                            <div class="bp-stage__playfield">
+                                <div class="bp-bomb" data-bp-bomb aria-hidden="true">
+                                    <span class="bp-bomb__glow"></span>
+                                    <span class="bp-bomb__fuse">
+                                        <span class="bp-bomb__spark"></span>
+                                    </span>
+                                    <span class="bp-bomb__body">
+                                        <span class="bp-bomb__shine"></span>
+                                        <span class="bp-bomb__face">
+                                            <span class="bp-bomb__eye bp-bomb__eye--left"></span>
+                                            <span class="bp-bomb__eye bp-bomb__eye--right"></span>
+                                            <span class="bp-bomb__mouth"></span>
+                                        </span>
+                                    </span>
+                                    <span class="bp-bomb__cap"></span>
+                                    <span class="bp-bomb__burst"></span>
+                                </div>
+
+                                <div class="bp-stage__prompt-wrap">
+                                    <span class="bp-stage__prompt-label">Contains the letters</span>
+                                    <p class="bp-arena__prompt bp-stage__prompt" data-bp-prompt>??</p>
+                                    <span class="bp-stage__prompt-hint" data-bp-prompt-hint>A real Indonesian word</span>
+                                </div>
+                            </div>
+
+                            <div class="bp-stage__fuse">
+                                <div
+                                    class="bp-stage__fuse-track"
+                                    role="progressbar"
+                                    aria-label="Bomb fuse"
+                                    aria-valuemin="0"
+                                    aria-valuemax="100"
+                                    aria-valuenow="100"
+                                    data-bp-fuse-progress
+                                >
+                                    <span class="bp-arena__fuse-bar bp-stage__fuse-bar" data-bp-fuse-bar></span>
+                                    <span class="bp-stage__fuse-pips" aria-hidden="true"></span>
+                                </div>
+                            </div>
+
+                            <div class="bp-stage__countdown" data-bp-countdown hidden aria-hidden="true">
+                                <span class="bp-stage__countdown-kicker">Get ready</span>
+                                <span class="bp-stage__countdown-num" data-bp-countdown-num>5</span>
+                            </div>
+
+                            <div class="bp-stage__fx" data-bp-fx aria-hidden="true"></div>
+                        </div>
+
+                        <!-- Waiting / spectator / eliminated notice -->
+                        <div class="bp-arena__notice" data-bp-notice hidden role="status">
+                            <span class="bp-arena__notice-icon" aria-hidden="true">!</span>
+                            <p class="bp-arena__notice-text" data-bp-notice-text></p>
+                        </div>
+
+                        <!-- Answer dock -->
+                        <form class="bp-arena__form bp-answer" data-bp-word-form novalidate hidden>
+                            <div class="bp-answer__head">
+                                <label class="bp-answer__label" for="bp-word-input">Your word</label>
+                                <span class="bp-answer__tag" data-bp-answer-tag>Contains the prompt</span>
+                            </div>
+                            <div class="bp-arena__form-row bp-answer__row">
+                                <input
+                                    id="bp-word-input"
+                                    class="input bp-arena__input bp-answer__input"
+                                    type="text"
+                                    maxlength="32"
+                                    autocomplete="off"
+                                    autocapitalize="off"
+                                    autocorrect="off"
+                                    spellcheck="false"
+                                    enterkeyhint="send"
+                                    data-bp-word-input
+                                >
+                                <button type="submit" class="btn btn--primary bp-answer__submit" data-bp-word-submit>Submit</button>
+                            </div>
+                            <p class="form-hint bp-answer__hint">A real Indonesian word that contains the prompt letters.</p>
+                            <p class="bp-arena__feedback bp-answer__feedback" data-bp-word-feedback aria-live="polite"></p>
+                        </form>
+
+                        <!-- Word history / feed -->
+                        <div class="bp-arena__history bp-feed">
+                            <div class="bp-feed__head">
+                                <h2 class="heading-card bp-room__heading bp-feed__title">Word feed</h2>
+                                <span class="bp-feed__badge">This match</span>
+                            </div>
+                            <ul class="bp-word-list bp-feed__list" data-bp-word-list></ul>
+                            <p class="bp-word-empty bp-feed__empty text-caption" data-bp-word-empty hidden>No words accepted yet — be the first!</p>
+                        </div>
+                    </div>
+
+                    <!-- Player rail -->
+                    <aside class="bp-arena__rail bp-arena__players" aria-label="Players in this match">
+                        <div class="bp-arena__rail-head">
+                            <h2 class="heading-card bp-room__heading bp-arena__rail-title">Players</h2>
+                            <span class="bp-arena__rail-sub">Last one standing wins</span>
+                        </div>
+                        <ul class="bp-player-list bp-arena__player-list" data-bp-arena-player-list></ul>
+                        <div class="bp-arena__rail-foot">
+                            <button type="button" class="btn btn--ghost btn--sm btn--block" data-bp-arena-leave>Leave Room</button>
+                            <p class="bp-poll-note text-caption" data-bp-arena-poll-note aria-live="polite"></p>
+                        </div>
+                    </aside>
                 </div>
 
-                <!-- Players -->
-                <div class="bp-arena__players">
-                    <h2 class="heading-card bp-room__heading">Players</h2>
-                    <ul class="bp-player-list" data-bp-arena-player-list></ul>
-                </div>
-
-                <div class="bp-room__side">
-                    <button type="button" class="btn btn--ghost btn--block" data-bp-arena-leave>Leave Room</button>
-                    <p class="bp-poll-note text-caption" data-bp-arena-poll-note aria-live="polite"></p>
-                </div>
-            </div>
+                <p class="bp-sr-only" data-bp-sr-status aria-live="polite"></p>
+            </section>
         </div>
 
         <div class="bp-rules surface-card">
             <h2 class="heading-card">How a Match Works</h2>
             <ol class="bp-rules__list text-sm text-muted">
-                <li>Host starts the match when at least 2 players are in the room.</li>
-                <li>Each turn shows a 2–3 letter prompt. Type an Indonesian word that contains it.</li>
-                <li>The fuse is scheduled by the server. If it burns out, that player is eliminated.</li>
-                <li>The last player standing wins.</li>
+                <li>Host starts the match when at least 2 players are in the room. Everyone starts with <?= e((string) $startingLives) ?> lives.</li>
+                <li>The first turn starts with a short Get Ready countdown. Every later turn opens for answers immediately.</li>
+                <li>Each turn shows a 2–3 letter prompt. Type an Indonesian word that contains it before the fuse burns out.</li>
+                <li>If the fuse burns out, that player loses a life. At zero lives they are out — the last player standing wins.</li>
+                <li>The first player is chosen at random by the server for every match and rematch.</li>
             </ol>
             <p class="text-caption">
                 Reconnect note: your room access follows this browser's guest cookie. Clearing cookies

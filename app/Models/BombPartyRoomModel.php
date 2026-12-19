@@ -114,6 +114,39 @@ class BombPartyRoomModel
     }
 
     /**
+     * Count non-expired waiting or playing rooms for the runtime cap.
+     */
+    public function countActiveRooms(string $now): int
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM bp_rooms
+             WHERE status IN (\'waiting\', \'playing\') AND expires_at > ?'
+        );
+        $stmt->execute([$now]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * Count active rooms with a locking/current read inside a transaction.
+     *
+     * A plain aggregate COUNT can use an older REPEATABLE READ snapshot after
+     * waiting for the shared room-cap lock, allowing a concurrent creator to
+     * be invisible. Locking rows avoids that stale-snapshot race.
+     */
+    private function countActiveRoomsForUpdate(string $now): int
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT id FROM bp_rooms
+             WHERE status IN (\'waiting\', \'playing\') AND expires_at > ?
+             FOR UPDATE'
+        );
+        $stmt->execute([$now]);
+
+        return count($stmt->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /**
      * Count external spectators.
      */
     public function countSpectators(int $roomId): int
@@ -126,6 +159,68 @@ class BombPartyRoomModel
         return (int) $stmt->fetchColumn();
     }
 
+    /**
+     * List public waiting rooms that can still accept players.
+     *
+     * Returns rooms with status 'waiting', not past expiry, and with at least
+     * one free player seat. Ordered by created_at DESC (newest first).
+     * Host nickname is included for display. Sensitive fields (player IDs,
+     * tokens) are never returned.
+     *
+     * @param int $limit Maximum number of rooms to return.
+     * @return array<int, array<string, mixed>>
+     */
+    public function listWaitingRooms(int $limit = 20): array
+    {
+        $maxLimit = max(1, min(50, $limit));
+        $now = request_now_db();
+
+        $sql = '
+            SELECT
+                r.id,
+                r.code,
+                r.status,
+                r.max_players,
+                r.language,
+                r.created_at,
+                r.expires_at,
+                p.nickname AS host_nickname,
+                (
+                    SELECT COUNT(*)
+                    FROM bp_room_players rp
+                    WHERE rp.room_id = r.id
+                      AND rp.role = \'player\'
+                      AND rp.status = \'active\'
+                ) AS player_count
+            FROM bp_rooms r
+            INNER JOIN players p ON p.id = r.host_player_id
+            WHERE r.status = \'waiting\'
+              AND r.expires_at > ?
+            HAVING player_count < r.max_players
+            ORDER BY r.created_at DESC
+            LIMIT ?
+        ';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([$now, $maxLimit]);
+
+        $rows = $stmt->fetchAll();
+        $rooms = [];
+        foreach ($rows as $row) {
+            $rooms[] = [
+                'id' => (int) $row['id'],
+                'code' => (string) $row['code'],
+                'status' => (string) $row['status'],
+                'host_nickname' => (string) ($row['host_nickname'] ?? 'Host'),
+                'player_count' => (int) ($row['player_count'] ?? 0),
+                'max_players' => (int) $row['max_players'],
+                'language' => (string) ($row['language'] ?? 'id'),
+            ];
+        }
+
+        return $rooms;
+    }
+
     // -----------------------------------------------------------------
     // Mutations
     // -----------------------------------------------------------------
@@ -133,11 +228,19 @@ class BombPartyRoomModel
     /**
      * Create a room for the player, or report their existing active room.
      *
+     * The active-room cap defaults to the current configuration. A caller may
+     * provide an explicit positive cap for isolated test fixtures.
+     *
      * @return array{status: string, code?: string}
      */
-    public function createRoom(int $playerId, int $maxPlayers, string $now): array
+    public function createRoom(int $playerId, int $maxPlayers, string $now, ?int $maxActiveRooms = null, string $language = 'id'): array
     {
-        return $this->transaction(function () use ($playerId, $maxPlayers, $now): array {
+        $effectiveRoomCap = $maxActiveRooms ?? BombPartyConfig::activeRoomLimit();
+        if ($effectiveRoomCap < 1) {
+            throw new \InvalidArgumentException('maxActiveRooms must be at least 1.');
+        }
+
+        return $this->transaction(function () use ($playerId, $maxPlayers, $now, $effectiveRoomCap, $language): array {
             if (!$this->lockPlayer($playerId)) {
                 return ['status' => 'player_missing'];
             }
@@ -147,6 +250,17 @@ class BombPartyRoomModel
                 return ['status' => 'already_in_room', 'code' => (string) $existing['code']];
             }
 
+            // Serialize the active-room cap through the stable Bomb Party game
+            // row. Without this shared lock, two concurrent creates could both
+            // observe capacity and over-allocate the configured room limit.
+            if (!$this->lockRoomCap()) {
+                return ['status' => 'room_cap_unavailable'];
+            }
+
+            if ($this->countActiveRoomsForUpdate($now) >= $effectiveRoomCap) {
+                return ['status' => 'room_cap_reached'];
+            }
+
             $expiresAt = $this->addSeconds($now, (int) BombPartyConfig::get('room.lobby_ttl_seconds', 1800));
 
             for ($attempt = 0; $attempt < 10; $attempt++) {
@@ -154,10 +268,10 @@ class BombPartyRoomModel
 
                 try {
                     $stmt = $this->pdo->prepare(
-                        'INSERT INTO bp_rooms (code, host_player_id, status, max_players, state_version, last_activity_at, expires_at)
-                         VALUES (?, ?, \'waiting\', ?, 1, ?, ?)'
+                        'INSERT INTO bp_rooms (code, host_player_id, status, max_players, language, state_version, last_activity_at, expires_at)
+                         VALUES (?, ?, \'waiting\', ?, ?, 1, ?, ?)'
                     );
-                    $stmt->execute([$code, $playerId, $maxPlayers, $now, $expiresAt]);
+                    $stmt->execute([$code, $playerId, $maxPlayers, $language, $now, $expiresAt]);
                 } catch (PDOException $exception) {
                     if ($this->isDuplicateKey($exception)) {
                         continue;
@@ -623,6 +737,7 @@ class BombPartyRoomModel
                 'status' => (string) $room['status'],
                 'host_player_id' => (int) $room['host_player_id'],
                 'max_players' => (int) $room['max_players'],
+                'language' => (string) ($room['language'] ?? 'id'),
             ],
             'you' => [
                 'player_id' => (int) $membership['player_id'],
@@ -705,6 +820,17 @@ class BombPartyRoomModel
     {
         $stmt = $this->pdo->prepare('SELECT id FROM players WHERE id = ? FOR UPDATE');
         $stmt->execute([$playerId]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /**
+     * Serialize room-cap checks on a stable, existing database row.
+     */
+    private function lockRoomCap(): bool
+    {
+        $stmt = $this->pdo->prepare('SELECT id FROM games WHERE slug = ? FOR UPDATE');
+        $stmt->execute(['bomb-party']);
 
         return $stmt->fetchColumn() !== false;
     }

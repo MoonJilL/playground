@@ -330,16 +330,19 @@ final class BombPartyLexiconBuilder
     /**
      * Count how many final words contain each 2- and 3-letter prompt.
      *
-     * @param array<string, bool> $forms
+     * Returns `total` (all dictionary words) and `common` (`is_common = 1`)
+     * candidates per prompt. Both are counted at most once per word.
+     *
+     * @param array<string, bool> $forms word => isCommon
      * @param array<int, int> $promptLengths
-     * @return array<string, int>
+     * @return array<string, array{total: int, common: int}>
      */
     public function countPrompts(array $forms, array $promptLengths): array
     {
-        /** @var array<string, int> $counts */
+        /** @var array<string, array{total: int, common: int}> $counts */
         $counts = [];
 
-        foreach ($forms as $word => $unused) {
+        foreach ($forms as $word => $isCommon) {
             $length = strlen($word);
             foreach ($promptLengths as $promptLength) {
                 if ($promptLength < 1 || $promptLength > $length) {
@@ -353,7 +356,13 @@ final class BombPartyLexiconBuilder
                         continue; // count each word at most once per prompt
                     }
                     $seen[$prompt] = true;
-                    $counts[$prompt] = ($counts[$prompt] ?? 0) + 1;
+                    if (!isset($counts[$prompt])) {
+                        $counts[$prompt] = ['total' => 0, 'common' => 0];
+                    }
+                    $counts[$prompt]['total']++;
+                    if ($isCommon) {
+                        $counts[$prompt]['common']++;
+                    }
                 }
             }
         }
@@ -364,9 +373,9 @@ final class BombPartyLexiconBuilder
     /**
      * Build every prompt combination for the given lengths, with counts.
      *
-     * @param array<string, int> $counts
+     * @param array<string, array{total: int, common: int}> $counts
      * @param array<int, int> $promptLengths
-     * @return array<string, int>
+     * @return array<string, array{total: int, common: int}>
      */
     public function allPromptCombinations(array $counts, array $promptLengths): array
     {
@@ -385,7 +394,8 @@ final class BombPartyLexiconBuilder
                 $combinations = $next;
             }
             foreach ($combinations as $prompt) {
-                $result[$prompt] = $counts[$prompt] ?? 0;
+                $stat = $counts[$prompt] ?? ['total' => 0, 'common' => 0];
+                $result[$prompt] = ['total' => (int) $stat['total'], 'common' => (int) $stat['common']];
             }
         }
 
@@ -424,14 +434,24 @@ final class BombPartyLexiconBuilder
     /**
      * Write prompt seed chunks.
      *
-     * @param array<string, int> $prompts
+     * A prompt is active only when it has enough total candidates AND enough
+     * everyday/common candidates. `word_count` stays the total count.
+     *
+     * @param array<string, array{total: int, common: int}> $prompts
      * @return array<int, array{file: string, rows: int, bytes: int}>
      */
-    public function emitPrompts(array $prompts, int $minWordCount, string $outputDir, string $header): array
-    {
+    public function emitPrompts(
+        array $prompts,
+        int $minWordCount,
+        int $minCommonWords,
+        string $outputDir,
+        string $header
+    ): array {
         $rows = [];
-        foreach ($prompts as $prompt => $count) {
-            $active = $count >= $minWordCount ? 1 : 0;
+        foreach ($prompts as $prompt => $stat) {
+            $count = (int) $stat['total'];
+            $common = (int) $stat['common'];
+            $active = $count >= $minWordCount && $common >= $minCommonWords ? 1 : 0;
             $rows[] = "('" . $prompt . "'," . $count . ',' . $active . ')';
         }
 
@@ -835,7 +855,8 @@ $outDir = isset($options['out-dir'])
     ? (string) $options['out-dir']
     : $root . '/database/seeds/bomb-party';
 $promptLengths = array_map('intval', (array) ($projectConfig['lexicon']['prompt_lengths'] ?? [2, 3]));
-$minPromptWords = (int) ($projectConfig['lexicon']['min_prompt_word_count'] ?? 20);
+$minPromptWords = (int) ($projectConfig['lexicon']['min_prompt_word_count'] ?? 30);
+$minPromptCommon = (int) ($projectConfig['lexicon']['min_prompt_common_words'] ?? 8);
 $acceptanceWords = array_values(array_map('strval', (array) ($projectConfig['lexicon']['acceptance_words'] ?? [])));
 
 $builder = new BombPartyLexiconBuilder($maxWords);
@@ -872,8 +893,8 @@ $wordCount = count($forms);
 $counts = $builder->countPrompts($forms, $promptLengths);
 $prompts = $builder->allPromptCombinations($counts, $promptLengths);
 $activePrompts = 0;
-foreach ($prompts as $count) {
-    if ($count >= $minPromptWords) {
+foreach ($prompts as $stat) {
+    if ($stat['total'] >= $minPromptWords && $stat['common'] >= $minPromptCommon) {
         $activePrompts++;
     }
 }
@@ -899,7 +920,7 @@ $dictionaryHeader = $licenseHeader . "\n-- Table: bp_dictionary (word, word_len,
 $promptHeader = $licenseHeader . "\n-- Table: bp_prompts (prompt, word_count, is_active)";
 
 $dictionaryFiles = $builder->emitDictionary($forms, $outDir . '/dictionary', $dictionaryHeader);
-$promptFiles = $builder->emitPrompts($prompts, $minPromptWords, $outDir . '/prompts', $promptHeader);
+$promptFiles = $builder->emitPrompts($prompts, $minPromptWords, $minPromptCommon, $outDir . '/prompts', $promptHeader);
 
 $manifest = [
     'generated_at' => gmdate('c'),
@@ -911,6 +932,13 @@ $manifest = [
     'prompts' => count($prompts),
     'active_prompts' => $activePrompts,
     'min_prompt_word_count' => $minPromptWords,
+    'min_prompt_common_words' => $minPromptCommon,
+    'prompt_balancing' => [
+        'criteria' => 'total >= min_prompt_word_count AND common(is_common=1) >= min_prompt_common_words',
+        'dictionary_unchanged' => true,
+        'license' => 'LGPL-3.0-only',
+        'source' => $sourceLabel,
+    ],
     'prompt_lengths' => $promptLengths,
     'acceptance_words' => [
         'total' => count($acceptanceWords),
@@ -935,7 +963,8 @@ fwrite(STDOUT, '  root: ' . $stats['forms_root']
     . ', suffix: ' . $stats['forms_suffix']
     . ', prefix+suffix: ' . $stats['forms_prefix_suffix']
     . ', plain list: ' . $stats['forms_plain_list'] . PHP_EOL);
-fwrite(STDOUT, 'Prompts: ' . count($prompts) . ' (' . $activePrompts . ' active with >= ' . $minPromptWords . ' words)' . PHP_EOL);
+fwrite(STDOUT, 'Prompts: ' . count($prompts) . ' (' . $activePrompts . ' active with >= ' . $minPromptWords
+    . ' words and >= ' . $minPromptCommon . ' common)' . PHP_EOL);
 fwrite(STDOUT, 'Acceptance words: ' . $acceptancePassed . '/' . count($acceptanceWords) . PHP_EOL);
 if ($missingAcceptance !== []) {
     fwrite(STDOUT, '  Missing: ' . implode(', ', $missingAcceptance) . PHP_EOL);
