@@ -284,11 +284,13 @@ function initLobby(rootElement) {
                 applyState(result);
             }
             arenaView.showWordFeedback(result.error || 'Could not submit the word.', 'error');
-            // Restore focus to input after error so player can immediately retry
-            arenaView.focusWordInput();
         } finally {
             submittingWord = false;
             arenaView.setSubmitting(false);
+            // Restore focus after the busy flag clears so a rejected word can be
+            // retyped immediately. The view re-checks the turn/phase, so this
+            // is a no-op when the turn moved on.
+            arenaView.focusWordInput();
         }
     };
 
@@ -559,6 +561,9 @@ function initLobby(rootElement) {
             // Background tabs throttle timers; re-evaluate countdown/fuse
             // phases from the cached state immediately on return.
             arenaView.refreshTiming();
+            // If this player's turn is still open, put the cursor back in the
+            // answer field without requiring a click.
+            arenaView.focusWordInput();
         }
     });
     window.addEventListener('pagehide', () => poller.stop());

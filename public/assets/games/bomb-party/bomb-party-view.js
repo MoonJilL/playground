@@ -415,42 +415,82 @@ export function createLobbyView(root) {
             }
 
             el.roomListEmpty.hidden = true;
+
+            const buildFact = (labelText, valueText, valueClass) => {
+                const fact = document.createElement('div');
+                fact.className = 'bp-room-card__fact';
+
+                const label = document.createElement('dt');
+                label.className = 'bp-room-card__label';
+                label.textContent = labelText;
+
+                const value = document.createElement('dd');
+                value.className = valueClass
+                    ? `bp-room-card__value ${valueClass}`
+                    : 'bp-room-card__value';
+                value.textContent = valueText;
+
+                fact.appendChild(label);
+                fact.appendChild(value);
+                return fact;
+            };
+
             el.roomListItems.replaceChildren(...items.map((room) => {
                 const li = document.createElement('li');
                 li.className = 'bp-room-card';
                 li.dataset.bpRoomCode = room.code;
 
-                const host = document.createElement('span');
+                const head = document.createElement('header');
+                head.className = 'bp-room-card__head';
+
+                const identity = document.createElement('div');
+                identity.className = 'bp-room-card__identity';
+
+                const code = document.createElement('span');
+                code.className = 'bp-room-card__code';
+                code.textContent = `Room ${room.code}`;
+
+                const host = document.createElement('h3');
                 host.className = 'bp-room-card__host';
-                host.textContent = room.host_nickname + '\u2019s room';
+                host.textContent = `${room.host_nickname}\u2019s room`;
 
-                const status = document.createElement('span');
-                status.className = 'bp-room-card__status';
-                status.textContent = 'Not started yet';
+                identity.appendChild(code);
+                identity.appendChild(host);
 
-                const count = document.createElement('span');
-                count.className = 'bp-room-card__count';
-                count.textContent = `${room.player_count}/${room.max_players} players`;
+                const waitBadge = document.createElement('span');
+                waitBadge.className = 'badge badge--accent bp-room-card__badge';
+                waitBadge.textContent = 'WAITING';
 
-                const lang = document.createElement('span');
-                lang.className = 'bp-room-card__lang';
-                lang.textContent = room.language === 'en' ? 'English' : 'Indonesian';
+                head.appendChild(identity);
+                head.appendChild(waitBadge);
+
+                const info = document.createElement('dl');
+                info.className = 'bp-room-card__info';
+                info.appendChild(buildFact(
+                    'Players',
+                    `${room.player_count} / ${room.max_players}`,
+                    'bp-room-card__value--players'
+                ));
+                info.appendChild(buildFact(
+                    'Language',
+                    room.language === 'en' ? 'English' : 'Indonesian'
+                ));
+                info.appendChild(buildFact('Status', 'Not started yet'));
+
+                const actions = document.createElement('div');
+                actions.className = 'bp-room-card__actions';
 
                 const join = document.createElement('button');
                 join.type = 'button';
-                join.className = 'btn btn--primary btn--sm';
+                join.className = 'btn btn--primary bp-room-card__join';
                 join.dataset.bpJoinRoom = room.code;
                 join.textContent = 'Join Room';
 
-                const meta = document.createElement('div');
-                meta.className = 'bp-room-card__meta';
-                meta.appendChild(status);
-                meta.appendChild(count);
-                meta.appendChild(lang);
+                actions.appendChild(join);
 
-                li.appendChild(host);
-                li.appendChild(meta);
-                li.appendChild(join);
+                li.appendChild(head);
+                li.appendChild(info);
+                li.appendChild(actions);
                 return li;
             }));
         },
@@ -597,6 +637,7 @@ export function createArenaView(root) {
     let liveTimingKey = '';
     let timingMeta = { turnKey: null, phase: null };
     let turnAvatarKey = '';
+    let autoFocusTurnKey = '';
     let pendingRematch = null;
     let rematchDeadlineMs = 0;
 
@@ -833,6 +874,69 @@ export function createArenaView(root) {
         }
     };
 
+    /**
+     * True only when the local player may actually type right now: the answer
+     * form is visible and enabled, the match is live, the turn belongs to this
+     * player, and the fuse is in the "answering" phase (not countdown/expired).
+     */
+    const answerInputReady = () => {
+        if (document.hidden || !el.wordInput || el.wordInput.disabled) {
+            return false;
+        }
+        if (!el.wordForm || el.wordForm.hidden) {
+            return false;
+        }
+        const match = currentState?.match || null;
+        const you = currentState?.you || {};
+        if (!match || match.status !== 'playing' || match.turn_status !== 'active') {
+            return false;
+        }
+        if (you.role !== 'player' || you.status === 'eliminated' || you.status === 'left') {
+            return false;
+        }
+        if (Number(match.current_player_id) !== Number(you.player_id)) {
+            return false;
+        }
+        return computeTiming(match).phase === 'answering';
+    };
+
+    /**
+     * Move focus to the answer input on the next frame.
+     *
+     * Deferring matters: `updateAnswerControls()` runs during the same task
+     * that may still have the submit busy flag set, and the rejected-word path
+     * calls this before that flag is cleared. Re-checking inside the frame
+     * means focus is only applied once the input is truly enabled.
+     */
+    const focusAnswerInput = () => {
+        if (document.hidden) {
+            return;
+        }
+        requestAnimationFrame(() => {
+            if (!answerInputReady() || document.activeElement === el.wordInput) {
+                return;
+            }
+            el.wordInput.focus();
+        });
+    };
+
+    /**
+     * Auto-focus once per turn. Called on every live render, but the turn key
+     * guard keeps later polls from stealing focus while the player is typing.
+     */
+    const maybeAutoFocusAnswer = () => {
+        const match = currentState?.match || null;
+        if (!match) {
+            return;
+        }
+        const key = `${match.id}:${match.turn_id}`;
+        if (key === autoFocusTurnKey) {
+            return;
+        }
+        autoFocusTurnKey = key;
+        focusAnswerInput();
+    };
+
     const updateTurnAvatar = (playerId, nickname) => {
         if (!el.turnAvatar) {
             return;
@@ -896,6 +1000,12 @@ export function createArenaView(root) {
             && !isOut;
 
         updateAnswerControls(phase);
+
+        // Grab focus when the answering window opens for the local player
+        // (countdown -> answering, turn handoff, or reconnect mid-turn).
+        if (phase === 'answering' && isCurrent && isParticipant && !isOut) {
+            maybeAutoFocusAnswer();
+        }
 
         if (el.notice) {
             if (showForm) {
@@ -1486,6 +1596,7 @@ export function createArenaView(root) {
         liveTimingKey = '';
         timingMeta = { turnKey: null, phase: null };
         turnAvatarKey = '';
+        autoFocusTurnKey = '';
         lastMatchId = null;
         seenWords = new Set();
         wordsInitialized = false;
@@ -1538,45 +1649,10 @@ export function createArenaView(root) {
         },
 
         focusWordInput() {
-            // Restore focus after a rejected word so the player can immediately
-            // retry without clicking the field again. Defer via rAF so the DOM
-            // has settled after any state-driven re-render.
-            //
-            // Do not steal focus when:
-            //  - the answer form is not visible (match over, not your turn,
-            //    spectator, countdown/expired phase),
-            //  - the input is disabled,
-            //  - the browser tab is hidden.
-            if (document.hidden) {
-                return;
-            }
-            if (!el.wordInput || el.wordInput.disabled) {
-                return;
-            }
-            const match = currentState?.match || null;
-            const you = currentState?.you || {};
-            if (!match || match.status !== 'playing') {
-                return;
-            }
-            if (you.role !== 'player' || you.status === 'eliminated' || you.status === 'left') {
-                return;
-            }
-            if (Number(match.current_player_id) !== Number(you.player_id)) {
-                return;
-            }
-            const phase = computeTiming(match).phase;
-            if (phase !== 'answering') {
-                return;
-            }
-            if (el.wordForm && el.wordForm.hidden) {
-                return;
-            }
-            requestAnimationFrame(() => {
-                if (!el.wordInput || el.wordInput.disabled) {
-                    return;
-                }
-                el.wordInput.focus();
-            });
+            // Explicit request: rejected word or the tab regaining visibility.
+            // `focusAnswerInput()` re-checks the turn/phase on the next frame,
+            // so a stale call never steals focus from the active player.
+            focusAnswerInput();
         },
 
         showWordFeedback(message, kind) {
