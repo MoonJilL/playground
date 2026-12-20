@@ -56,4 +56,4 @@ VALUES
  'Public multiplayer word game: build Indonesian or English words before the bomb goes off.',
  'Create or join a 6-digit room with 2-8 players and choose Indonesian or English. You can also join a waiting room from the available rooms list. On your turn, type one word in the room language containing the prompt letters before the bomb timer runs out. Invalid words do not stop the timer. Each player starts with 3 lives; the last player standing wins.',
  'Desktop: Type a word and press Enter. Mobile: Tap the input and use the on-screen keyboard.',
- NULL, 'games/bomb-party/index.php', 1, 1, 7);
+ 'public/assets/images/games/bomb-party.webp', 'games/bomb-party/index.php', 1, 1, 7);

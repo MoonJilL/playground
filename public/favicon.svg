@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="64" height="64" shape-rendering="crispEdges" role="img" aria-label="Playground">
+    <defs>
+        <linearGradient id="pg-favicon-bg" x1="0" y1="0" x2="16" y2="16" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#7C5CF0"/>
+            <stop offset="1" stop-color="#4A2AC7"/>
+        </linearGradient>
+    </defs>
+    <rect x="0" y="0" width="16" height="16" rx="3" fill="url(#pg-favicon-bg)"/>
+    <rect x="0.75" y="0.75" width="14.5" height="14.5" rx="2.5" fill="none" stroke="#B794FF" stroke-opacity="0.35" stroke-width="0.5"/>
+    <g fill="#FFF6EE">
+        <rect x="3" y="4" width="10" height="2"/>
+        <rect x="2" y="6" width="12" height="5"/>
+        <rect x="3" y="11" width="3" height="2"/>
+        <rect x="10" y="11" width="3" height="2"/>
+    </g>
+    <g fill="#23114F">
+        <rect x="4" y="7" width="1" height="3"/>
+        <rect x="3" y="8" width="3" height="1"/>
+    </g>
+    <rect x="10" y="7" width="2" height="2" fill="#FFC857"/>
+    <rect x="12" y="9" width="1" height="1" fill="#38CFA3"/>
+</svg>

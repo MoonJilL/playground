@@ -1,14 +1,18 @@
 # DEPLOYMENT_MANIFEST — Playground → InfinityFree
 
-> **Snapshot R3.1 schema/seed/documentation sync (2026-12-20).**
-> Branch `main`, HEAD `2651e2a51c3d270bac730d253250d5f11b425dcf` (`2651e2a`).
-> Source: current working tree, which includes the R3.1 schema/seed/manifest/documentation updates
-> (uncommitted during R3.1; commit and fresh-install verification are separate approvals, R3.2).
+> **Snapshot R3.1 schema/seed/documentation sync (2026-12-20), updated for R3.5 production deployment (2026-12-20).**
+> Branch `main`, HEAD `e6c386b4873d5d2df1a7bfa5d8bc61a15df0890f` (`e6c386b`) plus deployed R3.5 working-tree
+> changes: Bomb Party WebP thumbnail, `public/favicon.ico`, `public/favicon.svg`, favicon links in the
+> three layouts, and `database/seed.sql` Bomb Party thumbnail row.
 > Target: document root `htdocs/` on InfinityFree (`less.rf.gd`, account `if0_43270392`).
 > Target DB: `if0_43270392_playground` at `sql307.infinityfree.com:3306` (never the old testing DB).
-> **No upload, no production DB mutation, and no fresh-install test was performed in R3.1.**
-> Bomb Party target policy: **PUBLIC**, bilingual Indonesian/English, no allowlist; guests can create/join
-> rooms, and guest identity, CSRF, rate-limit, and authorization guards remain active.
+> **R3.5 production deployment executed 2026-12-20:** 200-file runtime zip extracted into `htdocs/`
+> (file backup taken first), upgrade path applied (3 schema migrations + Indonesian seed refresh +
+> English dictionary/prompts seeds + targeted `games` row update), then homepage/catalog/detail/play,
+> favicon/thumbnail assets, and public Bomb Party room create/list/leave were verified. A temporary
+> room created during verification was deleted afterwards. Fresh-install testing remains separate.
+> Bomb Party production policy: **PUBLIC**, bilingual Indonesian/English, no allowlist; guests can
+> create/join rooms, and guest identity, CSRF, rate-limit, and authorization guards remain active.
 
 This file is the **authoritative file list** for the upload stage and for database package checks.
 Every path in set A must be present at the same relative path under `htdocs/`; no path in set B or
@@ -18,11 +22,17 @@ set C should be uploaded.
 
 | Set | Files | Bytes | MiB | Notes |
 |---|---:|---:|---:|---|
-| Repository (excluding `.git/`, final R3.1 state) | 295 | — | — | 196 runtime + 69 excluded + 30 optional; includes this manifest, guide, checklist, and R3.1 report |
-| **A. Runtime set (upload)** | **196** | **8,478,355** | **8.09** | Exact measured total from current working tree; includes 9 `.htaccess` files |
-| B. Excluded set — MUST NOT upload | 69 | — | — | Full path list in §B |
+| Repository (excluding `.git/`, R3.5 runtime snapshot) | — | — | — | 200 runtime + 69 excluded + 30 optional (R3.1 baseline list); includes this manifest, guide, checklist, and reports |
+| **A. Runtime set (upload)** | **200** | **8,503,968** | **8.11** | Exact measured total from current working tree; includes 9 `.htaccess` files |
+| B. Excluded set — MUST NOT upload | 69 | — | — | Full path list in §B (R3.1 baseline) |
 | C. Optional / decision-needed set | 30 | 739,157 | 0.70 | Full path list in §C; recommended skip |
 
+> **Perubahan R3.5 vs R3.1:** runtime set naik dari 196 file / 8,478,355 B menjadi
+> **200 file / 8,503,968 B**. Penambahan runtime: `app/Helpers/BombPartyLanguage.php` (+1),
+> `public/assets/images/games/bomb-party.webp` (+1), `public/favicon.ico` (+1), dan
+> `public/favicon.svg` (+1). Ukuran berubah pada file R3/R3.5 lain, termasuk `database/seed.sql`,
+> controller/model/helper Bomb Party, layout/view, aset game Bomb Party, dan migration.
+>
 > **Perubahan R3.1 vs Phase 8B-4:** runtime set naik dari 188 file / 6,409,882 B menjadi
 > **196 file / 8,478,355 B**. Penambahan runtime: `app/Helpers/BombPartyAccess.php` (+1),
 > 4 migration bilingual/PK (+4, total 9 migration), dan 2 seed English (+2, total 6 file paket seed
@@ -32,7 +42,7 @@ set C should be uploaded.
 > `database/data/bomb-party/` bertambah `en/esdb/COPYING` (8 file, optional). Dokumen internal `docs/*.md`
 > tetap optional. Laporan/root development dan tools tetap excluded.
 
-## A. Runtime set — MUST be uploaded (196 files, 8,478,355 bytes)
+## A. Runtime set — MUST be uploaded (200 files, 8,503,968 bytes)
 
 ### `htdocs/ (root)` — 2 files, 6,211 bytes
 
@@ -47,7 +57,7 @@ set C should be uploaded.
 |---:|---|---:|
 | 1 | `app/.htaccess` | 143 |
 
-### `htdocs/app/Controllers/` — 17 files, 160,477 bytes
+### `htdocs/app/Controllers/` — 17 files, 160,783 bytes
 
 | # | Path | Bytes |
 |---:|---|---:|
@@ -58,10 +68,10 @@ set C should be uploaded.
 | 5 | `app/Controllers/Admin/PlayerController.php` | 2,347 |
 | 6 | `app/Controllers/Admin/ReviewController.php` | 5,792 |
 | 7 | `app/Controllers/Admin/ScoreController.php` | 6,308 |
-| 8 | `app/Controllers/Api/BombPartyApiController.php` | 36,230 |
+| 8 | `app/Controllers/Api/BombPartyApiController.php` | 36,516 |
 | 9 | `app/Controllers/Api/ScoreApiController.php` | 18,964 |
 | 10 | `app/Controllers/BaseController.php` | 779 |
-| 11 | `app/Controllers/BombPartyController.php` | 3,365 |
+| 11 | `app/Controllers/BombPartyController.php` | 3,385 |
 | 12 | `app/Controllers/CategoryController.php` | 3,338 |
 | 13 | `app/Controllers/GameController.php` | 11,872 |
 | 14 | `app/Controllers/HomeController.php` | 2,000 |
@@ -69,7 +79,7 @@ set C should be uploaded.
 | 16 | `app/Controllers/PlayerController.php` | 12,266 |
 | 17 | `app/Controllers/ReviewController.php` | 14,058 |
 
-### `htdocs/app/Helpers/` — 9 files, 71,152 bytes
+### `htdocs/app/Helpers/` — 10 files, 73,669 bytes
 
 | # | Path | Bytes |
 |---:|---|---:|
@@ -77,13 +87,14 @@ set C should be uploaded.
 | 2 | `app/Helpers/BombPartyAccess.php` | 2,781 |
 | 3 | `app/Helpers/BombPartyClock.php` | 3,622 |
 | 4 | `app/Helpers/BombPartyConfig.php` | 10,505 |
-| 5 | `app/Helpers/BombPartyDictionary.php` | 4,605 |
-| 6 | `app/Helpers/PlayerIdentity.php` | 4,504 |
-| 7 | `app/Helpers/RateLimiter.php` | 2,699 |
-| 8 | `app/Helpers/Router.php` | 4,244 |
-| 9 | `app/Helpers/functions.php` | 27,806 |
+| 5 | `app/Helpers/BombPartyDictionary.php` | 5,331 |
+| 6 | `app/Helpers/BombPartyLanguage.php` | 1,791 |
+| 7 | `app/Helpers/PlayerIdentity.php` | 4,504 |
+| 8 | `app/Helpers/RateLimiter.php` | 2,699 |
+| 9 | `app/Helpers/Router.php` | 4,244 |
+| 10 | `app/Helpers/functions.php` | 27,806 |
 
-### `htdocs/app/Models/` — 14 files, 196,707 bytes
+### `htdocs/app/Models/` — 14 files, 197,575 bytes
 
 | # | Path | Bytes |
 |---:|---|---:|
@@ -93,8 +104,8 @@ set C should be uploaded.
 | 4 | `app/Models/AdminPlayerModel.php` | 5,398 |
 | 5 | `app/Models/AdminReviewModel.php` | 9,183 |
 | 6 | `app/Models/AdminScoreModel.php` | 7,797 |
-| 7 | `app/Models/BombPartyMatchModel.php` | 66,230 |
-| 8 | `app/Models/BombPartyRoomModel.php` | 36,630 |
+| 7 | `app/Models/BombPartyMatchModel.php` | 66,870 |
+| 8 | `app/Models/BombPartyRoomModel.php` | 36,858 |
 | 9 | `app/Models/CategoryModel.php` | 1,743 |
 | 10 | `app/Models/GameModel.php` | 12,990 |
 | 11 | `app/Models/LeaderboardModel.php` | 8,427 |
@@ -114,13 +125,13 @@ set C should be uploaded.
 | 6 | `config/database.php` | 3,237 |
 | 7 | `config/games.php` | 1,030 |
 
-### `htdocs/database/` — 3 files, 23,191 bytes
+### `htdocs/database/` — 3 files, 23,231 bytes
 
 | # | Path | Bytes |
 |---:|---|---:|
 | 1 | `database/.htaccess` | 143 |
 | 2 | `database/schema.sql` | 18,506 |
-| 3 | `database/seed.sql` | 4,542 |
+| 3 | `database/seed.sql` | 4,582 |
 
 ### `htdocs/database/migrations/` — 9 files, 24,267 bytes
 
@@ -201,6 +212,13 @@ set C should be uploaded.
 |---:|---|---:|
 | 1 | `games/space-defender/index.php` | 262 |
 
+### `htdocs/public/` — 2 files, 2,387 bytes
+
+| # | Path | Bytes |
+|---:|---|---:|
+| 1 | `public/favicon.ico` | 1,272 |
+| 2 | `public/favicon.svg` | 1,115 |
+
 ### `htdocs/public/assets/css/` — 14 files, 167,352 bytes
 
 | # | Path | Bytes |
@@ -233,16 +251,16 @@ set C should be uploaded.
 | 7 | `public/assets/fonts/silkscreen/silkscreen-latin-400-normal.woff2` | 8,364 |
 | 8 | `public/assets/fonts/silkscreen/silkscreen-latin-700-normal.woff2` | 7,528 |
 
-### `htdocs/public/assets/games/` — 35 files, 966,059 bytes
+### `htdocs/public/assets/games/` — 35 files, 972,330 bytes
 
 | # | Path | Bytes |
 |---:|---|---:|
 | 1 | `public/assets/games/bomb-party/bomb-party-client.js` | 8,309 |
 | 2 | `public/assets/games/bomb-party/bomb-party-sound.js` | 3,356 |
 | 3 | `public/assets/games/bomb-party/bomb-party-tabs.js` | 8,780 |
-| 4 | `public/assets/games/bomb-party/bomb-party-view.js` | 66,927 |
-| 5 | `public/assets/games/bomb-party/game.css` | 59,201 |
-| 6 | `public/assets/games/bomb-party/game.js` | 21,173 |
+| 4 | `public/assets/games/bomb-party/bomb-party-view.js` | 66,991 |
+| 5 | `public/assets/games/bomb-party/game.css` | 65,290 |
+| 6 | `public/assets/games/bomb-party/game.js` | 21,291 |
 | 7 | `public/assets/games/brain-battle/brain-audio.js` | 7,989 |
 | 8 | `public/assets/games/brain-battle/brain-view.js` | 27,519 |
 | 9 | `public/assets/games/brain-battle/game.css` | 52,582 |
@@ -273,16 +291,17 @@ set C should be uploaded.
 | 34 | `public/assets/games/space-defender/space-textures.js` | 17,460 |
 | 35 | `public/assets/games/space-defender/space-waves.js` | 3,865 |
 
-### `htdocs/public/assets/images/` — 6 files, 51,774 bytes
+### `htdocs/public/assets/images/` — 7 files, 63,900 bytes
 
 | # | Path | Bytes |
 |---:|---|---:|
-| 1 | `public/assets/images/games/brain-battle.webp` | 4,888 |
-| 2 | `public/assets/images/games/dungeon-escape.webp` | 10,044 |
-| 3 | `public/assets/images/games/gem-match.webp` | 13,840 |
-| 4 | `public/assets/images/games/pixel-jumper.webp` | 8,250 |
-| 5 | `public/assets/images/games/snake-reloaded.webp` | 6,762 |
-| 6 | `public/assets/images/games/space-defender.webp` | 7,990 |
+| 1 | `public/assets/images/games/bomb-party.webp` | 12,126 |
+| 2 | `public/assets/images/games/brain-battle.webp` | 4,888 |
+| 3 | `public/assets/images/games/dungeon-escape.webp` | 10,044 |
+| 4 | `public/assets/images/games/gem-match.webp` | 13,840 |
+| 5 | `public/assets/images/games/pixel-jumper.webp` | 8,250 |
+| 6 | `public/assets/images/games/snake-reloaded.webp` | 6,762 |
+| 7 | `public/assets/images/games/space-defender.webp` | 7,990 |
 
 ### `htdocs/public/assets/js/` — 12 files, 75,772 bytes
 
@@ -373,11 +392,11 @@ set C should be uploaded.
 | 1 | `views/errors/404.php` | 637 |
 | 2 | `views/errors/500.php` | 778 |
 
-### `htdocs/views/games/` — 4 files, 80,859 bytes
+### `htdocs/views/games/` — 4 files, 81,462 bytes
 
 | # | Path | Bytes |
 |---:|---|---:|
-| 1 | `views/games/bomb-party.php` | 20,868 |
+| 1 | `views/games/bomb-party.php` | 21,471 |
 | 2 | `views/games/catalog.php` | 14,047 |
 | 3 | `views/games/detail.php` | 31,660 |
 | 4 | `views/games/play.php` | 14,284 |
@@ -388,13 +407,13 @@ set C should be uploaded.
 |---:|---|---:|
 | 1 | `views/home/index.php` | 17,906 |
 
-### `htdocs/views/layouts/` — 3 files, 11,486 bytes
+### `htdocs/views/layouts/` — 3 files, 11,981 bytes
 
 | # | Path | Bytes |
 |---:|---|---:|
-| 1 | `views/layouts/admin-auth.php` | 966 |
-| 2 | `views/layouts/admin.php` | 7,504 |
-| 3 | `views/layouts/main.php` | 3,016 |
+| 1 | `views/layouts/admin-auth.php` | 1,131 |
+| 2 | `views/layouts/admin.php` | 7,669 |
+| 3 | `views/layouts/main.php` | 3,181 |
 
 ### `htdocs/views/leaderboard/` — 2 files, 26,737 bytes
 
@@ -587,7 +606,7 @@ Semua file database di §A harus ikut runtime dan diproteksi `database/.htaccess
 | Path | Bytes | SHA-256 |
 |---|---:|---|
 | `database/schema.sql` | 18,506 | `2ed64e712eacb45041ecc3f0093d09f5895ee7faa850831e6e0006e37c7141bd` |
-| `database/seed.sql` | 4,542 | `a565847ba53c9c80eb1253b9aaa67f2015c891443c2f6d743eff516a9376ed02` |
+| `database/seed.sql` | 4,582 | `6edd98ef161a56032d2f7231a3469ac0842992f0259f151fdb72268275af8008` |
 | `database/seeds/bomb-party/manifest.json` | 5,384 | `39abe192bd57c879685f4c5f3d90d36bde3c255d9d9ea403c972d3af0cdb705c` |
 | `database/seeds/bomb-party/dictionary/bomb_party_dictionary_001.sql` | 1,897,281 | `3348f9def2babed11d956c1073a8ede211c296f3f743d0aa1cfab1891f47befb` |
 | `database/seeds/bomb-party/dictionary/bomb_party_dictionary_002.sql` | 934,930 | `62b1f6b16f90c70f0ef654bab652c0d3a1766b7a01cc7f5b9ffb34be63bb68e8` |
@@ -596,6 +615,9 @@ Semua file database di §A harus ikut runtime dan diproteksi `database/.htaccess
 | `database/seeds/bomb-party/prompts/bomb_party_prompts_en_001.sql` | 5,303 | `249592156595cbd3e2daa4fec62d70bf40a5912c4a27f94cb6c36b7ced701196` |
 | `.htaccess` | 2,404 | `4127085f0cb34c8d6a771845966c16df8d4bf3c8d6afafa6d1e9e9c9b84d29df` |
 | `config/bomb_party.php` | 3,633 | `9e4bc40219a3b5dae9f178712b0f7b589adb3c15ff5c6d9af68e1fddd119111a` |
+| `public/assets/images/games/bomb-party.webp` | 12,126 | `3c724c11261857a84430b50582b2f29d2f51b8ea0cb3bb931b51a81bda14bcc5` |
+| `public/favicon.ico` | 1,272 | `4dbe382574f0dc14c5b93074ec86221e70c0c5ac5d74d442f978f894f79f8812` |
+| `public/favicon.svg` | 1,115 | `37368619b6ad14547bf24556c3b8656ee4f099663b88e4e0bd148521a50c2c96` |
 
 ### E.2 Migration additif (9 file, urutan wajib)
 
@@ -614,15 +636,15 @@ Semua file database di §A harus ikut runtime dan diproteksi `database/.htaccess
 ## F. Post-upload verification
 
 ```text
-Runtime set:  196 files, 8,478,355 bytes
+Runtime set:  200 files, 8,503,968 bytes
 Excluded:     69 files (must not be present as uploaded package files)
 Optional:     30 files (recommended skip)
 ```
 
 - Checklist upload/verifikasi/rollback: **`DEPLOYMENT_UPLOAD_CHECKLIST.md`**.
 - Panduan database fresh-install vs upgrade: **`PRODUCTION_DATABASE_IMPORT_GUIDE.md`**.
-- Jumlah file runtime di server harus **196** dan seluruh **9 `.htaccess`** harus ada.
-  `config/database.local.php` tambahan di server adalah file manual (bukan bagian dari 196 file upload).
+- Jumlah file runtime di server saat ini **200** dan seluruh **9 `.htaccess`** harus ada.
+  `config/database.local.php` tambahan di server adalah file manual (bukan bagian dari 200 file upload).
 - File excluded/optional tidak boleh ikut ter-upload. File hosting yang sudah ada harus dibackup
   dan tidak ditimpa/dihapus tanpa persetujuan eksplisit; snapshot htdocs lama harus diverifikasi ulang
   saat eksekusi upload.

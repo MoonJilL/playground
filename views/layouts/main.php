@@ -28,6 +28,8 @@ $themeSlug = in_array($requestedTheme, $allowedThemes, true) ? $requestedTheme :
     <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
     <title><?= e($title) ?></title>
 
+    <link rel="icon" href="<?= e(url('/public/favicon.ico')) ?>" sizes="any">
+    <link rel="icon" href="<?= e(url('/public/favicon.svg')) ?>" type="image/svg+xml">
     <link rel="stylesheet" href="<?= e(asset('css/fonts.css')) ?>">
     <link rel="stylesheet" href="<?= e(asset('css/tokens.css')) ?>">
     <link rel="stylesheet" href="<?= e(asset('css/base.css')) ?>">

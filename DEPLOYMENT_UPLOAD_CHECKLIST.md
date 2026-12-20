@@ -1,18 +1,19 @@
 # DEPLOYMENT UPLOAD CHECKLIST — Playground → InfinityFree
 
-**Phase:** R3.1 — Schema, Seed, Manifest, Deployment Docs Sync (2026-12-20)
+**Phase:** R3.1 checklist baseline, executed for R3.5 production deployment (2026-12-20)
 **Repository:** `C:\xampp\htdocs\playground`
-**Branch / HEAD:** `main` / `2651e2a51c3d270bac730d253250d5f11b425dcf` (`2651e2a`) + approved R3.1 working-tree
-sync (uncommitted during R3.1)
+**Branch / HEAD:** `main` / `e6c386b4873d5d2df1a7bfa5d8bc61a15df0890f` (`e6c386b`) + deployed R3.5 working-tree
+changes (thumbnail, favicons, layout favicon links, `database/seed.sql`)
 **Target:** `https://less.rf.gd/` — document root `htdocs/` pada akun `if0_43270392`
-**Production DB:** `if0_43270392_playground` @ `sql307.infinityfree.com:3306` — **tidak diubah dan tidak
-diverifikasi ulang pada R3.1**
+**Production DB:** `if0_43270392_playground` @ `sql307.infinityfree.com:3306` — upgraded and verified
+in R3.5 (see §9)
 **Bomb Party policy:** **PUBLIC**, bilingual Indonesian (`id`) / English (`en`), tanpa allowlist;
 `config/bomb_party.php` `enabled => true`, `controlled_test.enabled => false`; row `bomb-party`
 `is_active = 1`, `is_featured = 1`, `sort_order = 7`
-**Status checklist:** persiapan selesai — **R3.1 tidak melakukan upload, import SQL, migration,
-atau fresh-install test**. Jalankan hanya setelah pengguna memberikan persetujuan eksplisit;
-fresh-install verification adalah lingkup R3.2.
+**Status checklist:** **R3.5 production deployment executed 2026-12-20** — runtime set 200 file
+ter-upload, upgrade DB diterapkan, homepage/katalog/detail/play dan aset favicon/thumbnail
+terverifikasi, room uji sementara sudah dibersihkan. Lihat ringkasan aktual di §9; isi §1–§8
+dipertahankan sebagai checklist prosedur R3.1. Fresh-install verification tetap terpisah.
 
 ---
 
@@ -297,3 +298,27 @@ Jika upload/konfigurasi gagal atau muncul error kritis:
 **Jangan mulai upload sebelum semua item preflight §2 tercentang dan pengguna memberi izin
 eksplisit. R3.1 berhenti setelah sinkronisasi dan validasi statis; tidak ada upload, import,
 migration, commit, atau push yang dilakukan.**
+
+---
+
+## 9. R3.5 production deployment record (2026-12-20)
+
+Ringkasan aktual setelah eksekusi produksi (menggantikan status R3.1 di atas untuk deployment ini):
+
+| Item | Hasil |
+|---|---|
+| Backup file `htdocs` | `playground-backups/htdocs-backup-20261220.zip` (1,547,568 B, 257 entri, SHA-256 `9363199E...3DDA48A2`) dibuat sebelum mutasi |
+| Backup database | `playground-backups/if0_43270392_playground-backup-20261220.sql.zip` (591,169 B; SQL 3,885,974 B, SHA-256 `D9EC3894...B7E45D3`) |
+| Runtime upload | 200 file, 8,503,968 B (termasuk 9 `.htaccess`, thumbnail, favicon, `BombPartyLanguage.php`); zip 1,971,398 B SHA-256 `431f64b2848baa96820712c5b26cd8c535a5969bcbd5a0fdc80b13041f3cf695`, diekstrak via File Manager Upload & Unzip ke `/htdocs` |
+| File baru | `public/assets/images/games/bomb-party.webp`, `public/favicon.ico`, `public/favicon.svg`, `app/Helpers/BombPartyLanguage.php` |
+| File diubah | Layout favicon links (`main.php`, `admin.php`, `admin-auth.php`), `database/seed.sql` (thumbnail row), runtime R3 Bom Party terbaru |
+| Database upgrade | 3 migration R3.5 (`language`, `dictionary-pk`, `prompts-pk`) diterapkan; seed prompt Indonesian di-refresh; seed English dictionary + prompts diimpor; row `games` slug `bomb-party` diupdate |
+| Data terverifikasi | `bp_dictionary`: `id` 134,025 / `en` 67,951; `bp_prompts`: `id` 18,252 (2,239 aktif) / `en` 200 (200 aktif); PK komposit + kolom `language` + index sesuai; row game `id=7` thumbnail `public/assets/images/games/bomb-party.webp`, aktif, featured, sort 7, kategori Party (6) |
+| Data existing dipertahankan | 14 pemain, 1 admin, 17 skor, 5 room existing (1 waiting legacy, 3 abandoned, 1 finished); room uji sementara `id=15` (`365842`) sudah dihapus kembali |
+| Verifikasi web | `/`, `/games`, `/games/bomb-party`, `/games/bomb-party/play` HTTP 200, favicon links + `favicon.ico`/`favicon.svg` 200, thumbnail tampil di hero/featured/detail/katalog, console error kosong; play page menampilkan UI publik bilingual `id/en`, available rooms, create/join |
+| Smoke test API | Sebagai guest player existing (`id=3`): create room `language=en` -> list -> state -> leave; room uji kemudian dibersihkan. Gameplay manual dua pemain diserahkan ke pengguna |
+| Hosting note | File WebP di server tampak direkompresi ulang oleh hosting (ukuran file sedikit berbeda) tetapi visual thumbnail identik dengan sumber lokal (mean pixel diff 0.393/255); file teks/favicon cocok hash |
+| Sisa | Pengujian gameplay manual oleh pengguna; fresh-install test terpisah |
+
+**Status:** Selesai untuk lingkup deployment R3.5. Tidak ada perubahan database lain di luar
+upgrade/seed/row game yang disetujui dan pembersihan room uji.

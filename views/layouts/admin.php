@@ -27,6 +27,8 @@ $navItems = [
     <meta name="robots" content="noindex, nofollow">
     <title><?= e($title) ?></title>
 
+    <link rel="icon" href="<?= e(url('/public/favicon.ico')) ?>" sizes="any">
+    <link rel="icon" href="<?= e(url('/public/favicon.svg')) ?>" type="image/svg+xml">
     <link rel="stylesheet" href="<?= e(asset('css/fonts.css')) ?>">
     <link rel="stylesheet" href="<?= e(asset('css/tokens.css')) ?>">
     <link rel="stylesheet" href="<?= e(asset('css/base.css')) ?>">
