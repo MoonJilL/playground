@@ -1,0 +1,21 @@
+ESDB English Dictionary Build Report
+=====================================
+Source: https://github.com/en-wl/wordlist (ESDB/SCOWLv2)
+License: MIT-like (Copyright 2000-2026 Kevin Atkinson)
+Input file: scowl-pre.txt
+Input lines: 450793
+Parsed words: 68149
+Filtered words: 67951
+Common words (size <= 50): 30020
+Uncommon words (size 51-70): 37931
+Output file: C:\xampp\htdocs\playground/database/seeds/bomb-party/dictionary/bomb_party_dictionary_en_001.sql
+
+Filtering criteria:
+  - Word length 3-32 characters
+  - Only lowercase a-z letters
+  - Size <= 70 (large dictionary)
+  - Exclude abbreviations (<abbr>)
+  - Exclude uppercase-only words (<upper>, <upper?>)
+  - Exclude proper nouns (person, surname, place, trademark, name)
+  - Normalize to lowercase
+  - Remove duplicates

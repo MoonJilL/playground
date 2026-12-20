@@ -496,6 +496,8 @@ function initLobby(rootElement) {
             arenaView.hide();
             view.showEntry();
             window.history.replaceState({}, '', window.location.pathname);
+            // Resume Available Rooms polling like the member-side onClosed path.
+            startRoomListPolling();
         } finally {
             view.setBusy('close', false);
         }

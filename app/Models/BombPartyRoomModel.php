@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Helpers\BombPartyClock;
 use App\Helpers\BombPartyConfig;
+use App\Helpers\BombPartyLanguage;
 use DateTimeImmutable;
 use DateTimeZone;
 use PDO;
@@ -214,7 +215,7 @@ class BombPartyRoomModel
                 'host_nickname' => (string) ($row['host_nickname'] ?? 'Host'),
                 'player_count' => (int) ($row['player_count'] ?? 0),
                 'max_players' => (int) $row['max_players'],
-                'language' => (string) ($row['language'] ?? 'id'),
+                'language' => BombPartyLanguage::assertValid((string) ($row['language'] ?? BombPartyLanguage::DEFAULT)),
             ];
         }
 
@@ -233,8 +234,9 @@ class BombPartyRoomModel
      *
      * @return array{status: string, code?: string}
      */
-    public function createRoom(int $playerId, int $maxPlayers, string $now, ?int $maxActiveRooms = null, string $language = 'id'): array
+    public function createRoom(int $playerId, int $maxPlayers, string $now, ?int $maxActiveRooms = null, string $language = BombPartyLanguage::DEFAULT): array
     {
+        $language = BombPartyLanguage::assertValid($language);
         $effectiveRoomCap = $maxActiveRooms ?? BombPartyConfig::activeRoomLimit();
         if ($effectiveRoomCap < 1) {
             throw new \InvalidArgumentException('maxActiveRooms must be at least 1.');
@@ -737,7 +739,7 @@ class BombPartyRoomModel
                 'status' => (string) $room['status'],
                 'host_player_id' => (int) $room['host_player_id'],
                 'max_players' => (int) $room['max_players'],
-                'language' => (string) ($room['language'] ?? 'id'),
+                'language' => BombPartyLanguage::assertValid((string) ($room['language'] ?? BombPartyLanguage::DEFAULT)),
             ],
             'you' => [
                 'player_id' => (int) $membership['player_id'],

@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Helpers\BombPartyClock;
 use App\Helpers\BombPartyConfig;
 use App\Helpers\BombPartyDictionary;
+use App\Helpers\BombPartyLanguage;
 use PDO;
 use PDOException;
 use Throwable;
@@ -139,7 +140,7 @@ class BombPartyMatchModel
             // prompts to start a match. Prevents starting a match with an
             // empty or insufficient dictionary/prompt set.
             $minPromptWords = (int) BombPartyConfig::get('lexicon.min_prompt_word_count', 30);
-            $language = (string) ($room['language'] ?? 'id');
+            $language = BombPartyLanguage::assertValid((string) ($room['language'] ?? BombPartyLanguage::DEFAULT));
             $promptStmt = $this->pdo->prepare(
                 'SELECT COUNT(*) FROM bp_prompts
                  WHERE is_active = 1 AND word_count >= ? AND language = ?'
@@ -207,7 +208,7 @@ class BombPartyMatchModel
                 $firstPlayerId,
                 $now,
                 (int) BombPartyConfig::get('timer.countdown_ms', 5000),
-                (string) ($room['language'] ?? 'id')
+                BombPartyLanguage::assertValid((string) ($room['language'] ?? BombPartyLanguage::DEFAULT))
             );
 
             $update = $this->pdo->prepare(
@@ -283,9 +284,7 @@ class BombPartyMatchModel
             return ['status' => 'room_closed'];
         }
 
-        $language = (string) ($room['language'] ?? 'id');
-
-        return $this->transaction(function () use ($playerId, $code, $turnId, $word, $clientActionId, $now, $language): array {
+        return $this->transaction(function () use ($playerId, $code, $turnId, $word, $clientActionId, $now): array {
             $room = $this->lockRoomByCode($code);
             if ($room === null) {
                 return ['status' => 'room_not_found'];
@@ -296,6 +295,10 @@ class BombPartyMatchModel
             if ($room['status'] !== 'playing') {
                 return ['status' => 'match_not_playing'];
             }
+
+            // The room row locked for this transaction is the source of truth
+            // for the dictionary language; browser preference never overrides it.
+            $language = BombPartyLanguage::assertValid((string) ($room['language'] ?? BombPartyLanguage::DEFAULT));
 
             $match = $this->lockMatchById((int) ($room['active_match_id'] ?? 0));
             if ($match === null || $match['status'] !== 'playing') {
@@ -811,7 +814,7 @@ class BombPartyMatchModel
             $firstPlayerId,
             $now,
             (int) BombPartyConfig::get('timer.countdown_ms', 5000),
-            (string) ($room['language'] ?? 'id')
+            BombPartyLanguage::assertValid((string) ($room['language'] ?? BombPartyLanguage::DEFAULT))
         );
 
         $this->pdo->prepare(
@@ -1207,7 +1210,7 @@ class BombPartyMatchModel
             $nextPlayerId,
             $createdAt,
             0, // Phase 9E-2: turn 2+ starts answering immediately (no handoff countdown).
-            (string) ($room['language'] ?? 'id')
+            BombPartyLanguage::assertValid((string) ($room['language'] ?? BombPartyLanguage::DEFAULT))
         );
 
         $this->pdo->prepare(
@@ -1226,6 +1229,7 @@ class BombPartyMatchModel
      */
     private function createTurn(int $matchId, int $turnNo, int $playerId, string $createdAt, int $handoffMs, string $language): array
     {
+        $language = BombPartyLanguage::assertValid($language);
         $fuseMin = (int) BombPartyConfig::get('timer.fuse_min_ms', 15000);
         $fuseMax = (int) BombPartyConfig::get('timer.fuse_max_ms', 28000);
         $grace = (int) BombPartyConfig::get('timer.network_grace_ms', 500);
@@ -1280,6 +1284,7 @@ class BombPartyMatchModel
      */
     private function selectPrompt(int $matchId, string $language): string
     {
+        $language = BombPartyLanguage::assertValid($language);
         $min = (int) BombPartyConfig::get('lexicon.min_prompt_word_count', 30);
 
         $usedStmt = $this->pdo->prepare('SELECT prompt FROM bp_turns WHERE match_id = ?');
@@ -1686,7 +1691,7 @@ class BombPartyMatchModel
             'network_grace_ms' => (int) BombPartyConfig::get('timer.network_grace_ms', 500),
             'starting_lives' => BombPartyConfig::startingLives(),
             'max_match_seconds' => (int) BombPartyConfig::get('match.max_match_seconds', 900),
-            'language' => (string) ($room['language'] ?? 'id'),
+            'language' => BombPartyLanguage::assertValid((string) ($room['language'] ?? BombPartyLanguage::DEFAULT)),
         ];
     }
 

@@ -85,7 +85,7 @@ class BombPartyController extends BaseController
             'usePhaser' => false,
             'pageRobots' => 'noindex, nofollow',
             'pageTitle' => 'Bomb Party Multiplayer — ' . app_config('name'),
-            'metaDescription' => 'Private multiplayer word game: build Indonesian words before the bomb explodes.',
+            'metaDescription' => 'Public bilingual multiplayer word game: build Indonesian or English words before the bomb explodes.',
             'game' => $game,
             'player' => $player,
             'runtime' => $runtime,

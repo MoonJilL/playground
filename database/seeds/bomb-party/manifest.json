@@ -1,62 +1,138 @@
 {
-    "generated_at": "2026-12-18T21:56:41+00:00",
-    "generator": "tools/build-bomb-party-lexicon.php",
-    "source": "Hunspell: id_ID.dic + id_ID.aff",
-    "source_sha256": {
-        "id_ID.dic": "42cf27a0ba5966eaf72846419200a0318ef4db42066947bd840b140604b3385c",
-        "id_ID.aff": "c625d5b237a489c452cf1f9c666600103e8093667dff89e7030a24217995dc79"
-    },
-    "max_words": 400000,
-    "words": 134025,
-    "prompts": 18252,
-    "active_prompts": 2239,
-    "min_prompt_word_count": 30,
-    "min_prompt_common_words": 8,
-    "prompt_balancing": {
-        "criteria": "total >= min_prompt_word_count AND common(is_common=1) >= min_prompt_common_words",
-        "dictionary_unchanged": true,
-        "license": "LGPL-3.0-only",
-        "source": "Hunspell: id_ID.dic + id_ID.aff"
-    },
-    "prompt_lengths": [
-        2,
-        3
-    ],
-    "acceptance_words": {
-        "total": 20,
-        "passed": 20,
-        "missing": []
-    },
-    "stats": {
-        "entries_read": 46905,
-        "roots_expandable": 40750,
-        "forms_root": 40274,
-        "forms_prefix": 10890,
-        "forms_suffix": 24023,
-        "forms_prefix_suffix": 58838,
-        "forms_plain_list": 0,
-        "rejected_flags": 9283,
-        "rejected_format": 6155
-    },
-    "files": {
-        "dictionary": [
-            {
-                "file": "bomb_party_dictionary_001.sql",
-                "rows": 90000,
-                "bytes": 1897281
+    "updated_at": "2026-12-20",
+    "schema_baseline": "database/schema.sql (bp_dictionary PK word+language, bp_prompts PK prompt+language)",
+    "languages": {
+        "id": {
+            "status": "active",
+            "label": "Indonesian",
+            "source": "Hunspell: id_ID.dic + id_ID.aff",
+            "license": "LGPL-3.0-only",
+            "license_files": [
+                "database/data/bomb-party/hunspell-id/COPYING",
+                "database/data/bomb-party/hunspell-id/NOTICE.md",
+                "database/data/bomb-party/hunspell-id/CHANGES.md"
+            ],
+            "source_sha256": {
+                "id_ID.dic": "42cf27a0ba5966eaf72846419200a0318ef4db42066947bd840b140604b3385c",
+                "id_ID.aff": "c625d5b237a489c452cf1f9c666600103e8093667dff89e7030a24217995dc79"
             },
-            {
-                "file": "bomb_party_dictionary_002.sql",
-                "rows": 44025,
-                "bytes": 934930
+            "generator": "tools/build-bomb-party-lexicon.php",
+            "generated_at": "2026-12-18T21:56:41+00:00",
+            "words": 134025,
+            "prompts": 18252,
+            "active_prompts": 2239,
+            "prompt_balancing": {
+                "criteria": "total >= min_prompt_word_count AND common(is_common=1) >= min_prompt_common_words",
+                "dictionary_unchanged": true,
+                "license": "LGPL-3.0-only",
+                "source": "Hunspell: id_ID.dic + id_ID.aff"
+            },
+            "acceptance_words": {
+                "total": 20,
+                "passed": 20,
+                "missing": []
+            },
+            "build_stats": {
+                "entries_read": 46905,
+                "roots_expandable": 40750,
+                "forms_root": 40274,
+                "forms_prefix": 10890,
+                "forms_suffix": 24023,
+                "forms_prefix_suffix": 58838,
+                "forms_plain_list": 0,
+                "rejected_flags": 9283,
+                "rejected_format": 6155
+            },
+            "files": {
+                "dictionary": [
+                    {
+                        "file": "bomb_party_dictionary_001.sql",
+                        "path": "database/seeds/bomb-party/dictionary/bomb_party_dictionary_001.sql",
+                        "language": "id",
+                        "rows": 90000,
+                        "bytes": 1897281
+                    },
+                    {
+                        "file": "bomb_party_dictionary_002.sql",
+                        "path": "database/seeds/bomb-party/dictionary/bomb_party_dictionary_002.sql",
+                        "language": "id",
+                        "rows": 44025,
+                        "bytes": 934930
+                    }
+                ],
+                "prompts": [
+                    {
+                        "file": "bomb_party_prompts_001.sql",
+                        "path": "database/seeds/bomb-party/prompts/bomb_party_prompts_001.sql",
+                        "language": "id",
+                        "rows": 18252,
+                        "active_rows": 2239,
+                        "bytes": 248350
+                    }
+                ]
             }
-        ],
-        "prompts": [
-            {
-                "file": "bomb_party_prompts_001.sql",
-                "rows": 18252,
-                "bytes": 248350
+        },
+        "en": {
+            "status": "active",
+            "label": "English",
+            "source": "English Speller Database (ESDB, formerly SCOWLv2)",
+            "source_url": "https://github.com/en-wl/wordlist",
+            "license": "MIT-like (Copyright 2000-2026 Kevin Atkinson); sources mostly Public Domain",
+            "license_files": [
+                "database/data/bomb-party/en/esdb/COPYING"
+            ],
+            "generator": [
+                "tools/build-english-dictionary.php",
+                "tools/build-english-prompts.php"
+            ],
+            "generated_at": "2026-12-19T21:20:41+00:00",
+            "words": 67951,
+            "prompts": 200,
+            "active_prompts": 200,
+            "build_stats": {
+                "dictionary_input_lines": 450793,
+                "parsed_words": 68149,
+                "filtered_words": 67951,
+                "eligible_prompts": 2815,
+                "selected_prompts": 200,
+                "selected_2_letter": 140,
+                "selected_3_letter": 60
+            },
+            "files": {
+                "dictionary": [
+                    {
+                        "file": "bomb_party_dictionary_en_001.sql",
+                        "path": "database/seeds/bomb-party/dictionary/bomb_party_dictionary_en_001.sql",
+                        "language": "en",
+                        "rows": 67951,
+                        "bytes": 1911973
+                    }
+                ],
+                "prompts": [
+                    {
+                        "file": "bomb_party_prompts_en_001.sql",
+                        "path": "database/seeds/bomb-party/prompts/bomb_party_prompts_en_001.sql",
+                        "language": "en",
+                        "rows": 200,
+                        "active_rows": 200,
+                        "bytes": 5303
+                    }
+                ]
             }
-        ]
+        }
+    },
+    "totals": {
+        "languages": 2,
+        "words": 201976,
+        "prompts": 18452,
+        "active_prompts": 2439,
+        "seed_sql_files": 5,
+        "seed_package_files_including_manifest": 6
+    },
+    "prompt_criteria": {
+        "min_prompt_word_count": 30,
+        "min_prompt_common_words": 8,
+        "prompt_lengths": [2, 3],
+        "prompt_mix_percent": [70, 30]
     }
 }

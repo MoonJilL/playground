@@ -1,11 +1,11 @@
 # PLAYGROUND
 ## Bomb Party Multiplayer - Architecture and Design Validation
 
-**Status:** Design validation complete and **implemented** through Phase 4.9a–4.9d (schema, migrations, match engine, arena, rematch, kick, hardening). The feature flag `bomb_party.enabled` remains `false` and the game row stays `is_active = 0` until QA and real-hosting measurement pass (see `docs/BOMB_PARTY_HOSTING_MEASUREMENT.md`).  
-**Phase:** 4.9 — Bomb Party Multiplayer (implemented; gated)  
-**Target hosting:** InfinityFree (Apache + PHP Native + MySQL/MariaDB)  
-**Last updated:** 2026-12-17  
-**Validation result:** Timer is server-scheduled and polling-independent; dictionary is conditionally approved with mandatory license artifacts; hosting budget has been recalculated. This document remains the authoritative architecture spec; implementation status is tracked in the `PHASE_49*.md` / `PHASE_410*.md` reports.
+**Status:** Design validation complete and **implemented** through Phase 4.9a-4.9d, Phase 9E-2, R1/R2, dan sinkronisasi R3.1 (fresh-install R3.2 belum dijalankan). Bomb Party kini **PUBLIC** dan bilingual: `bomb_party.enabled = true`, `controlled_test.enabled = false`, tanpa allowlist; row `bomb-party` `is_active = 1`, `is_featured = 1`, `sort_order = 7`. Kamus Indonesian 134,025 kata / 18,252 prompt / 2,239 aktif; English 67,951 kata / 200 prompt / 200 aktif.
+**Phase:** 4.9 — Bomb Party Multiplayer (implemented; PUBLIC; bilingual)
+**Target hosting:** InfinityFree (Apache + PHP Native + MySQL/MariaDB)
+**Last updated:** 2026-12-20
+**Validation result:** Timer is server-scheduled and polling-independent; dictionary is conditionally approved with mandatory license artifacts; hosting budget has been recalculated. This document remains the authoritative architecture spec; implementation status is tracked in the `PHASE_*_REPORT.md` reports.
 
 ---
 
@@ -13,11 +13,12 @@
 
 ### 1.1 In scope
 
-Bomb Party adalah game multiplayer turn-based untuk 2–8 pemain dalam satu private room:
+Bomb Party adalah game multiplayer turn-based publik untuk 2–8 pemain dalam room berkode 6 digit:
 
-- Room dibuat oleh host dan dibagikan melalui kode numerik 6 digit.
-- Pemain bergabung dengan nickname guest yang sudah ada; tidak ada registrasi baru.
-- Setiap turn menampilkan kombinasi huruf (prompt). Pemain yang mendapat giliran harus mengirim satu kata bahasa Indonesia yang mengandung prompt tersebut.
+- Akses publik tanpa allowlist; room dibuat oleh host dan dibagikan lewat kode 6 digit atau daftar room waiting publik.
+- Pemain bergabung dengan nickname guest yang sudah ada; tidak ada registrasi baru. Guard cookie guest `HttpOnly`, CSRF, otorisasi host/turn, dan rate limiting tetap aktif.
+- Setiap room memilih bahasa permainan: Indonesian (`id`) atau English (`en`). Setiap turn menampilkan kombinasi huruf (prompt); pemain yang mendapat giliran harus mengirim satu kata dalam bahasa room yang mengandung prompt tersebut.
+- Kamus dan prompt disimpan per bahasa dengan PK komposit: `bp_dictionary (word, language)` dan `bp_prompts (prompt, language)`.
 - Pemain pertama dipilih acak oleh server saat match/rematch dimulai (bukan urutan join, host, atau ID) dan disimpan pada turn 1; urutan giliran setelahnya mengikuti kursi pemain hidup.
 - Turn pertama diawali countdown/Get Ready 5 detik dan input baru aktif setelah `ready_at`; turn kedua dan seterusnya langsung masuk fase menjawab tanpa countdown (`handoff_ms = 0`).
 - Setiap pemain mulai dengan 3 nyawa. Bomb memiliki timer yang dikendalikan server; timeout mengurangi 1 nyawa dan pemain baru tereliminasi saat nyawa mencapai 0.
@@ -28,21 +29,21 @@ Bomb Party adalah game multiplayer turn-based untuk 2–8 pemain dalam satu priv
 
 ### 1.2 Non-goals
 
-- **Stickman Duel tidak termasuk roadmap dan tidak akan diimplementasikan.** Tidak ada versi real-time, versi turn-based, server multiplayer khusus, implementasi game, atau migrasi untuk Stickman Duel.
+- **Stickman Duel: CANCELLED.** Tidak termasuk roadmap dan tidak akan diimplementasikan. Tidak ada versi real-time, versi turn-based, server multiplayer khusus, implementasi game, atau migrasi untuk Stickman Duel.
 - Tidak ada WebSocket, Server-Sent Events, long polling, Node.js runtime, cron, SSH, daemon, atau proses background persisten.
 - Tidak ada layanan real-time eksternal (Pusher, Firebase, Ably, layanan signaling WebRTC, dan sejenisnya).
-- Tidak ada public matchmaking, ranked mode, tournament, chat/voice, spectator chat, atau mobile app pada phase ini.
+- Tidak ada public matchmaking/ranked mode, tournament, chat/voice, spectator chat, atau mobile app pada phase ini. Daftar room waiting publik bersifat informatif dan tetap memerlukan aksi join eksplisit.
 - Tidak ada perubahan pada sistem skor single-player, `play_nonce`, `scores`, atau `score_submissions` pada Phase 4.9a. Integrasi leaderboard Bomb Party dibahas sebagai keputusan terbuka di Bagian 14.
 - Dokumen ini adalah hasil investigasi arsitektur dan menjadi dasar persetujuan sebelum coding. Implementasi Phase 4.9a–4.9d dan remediasi gameplay/UX Phase 9E-2 telah mengikuti spec ini; status implementasi dilacak di laporan fase, bukan di dokumen desain ini.
 
 ### 1.3 Required user flow
 
-1. Pemain membuka halaman Bomb Party dan memilih **Create Room** atau memasukkan **6-digit room code**.
+1. Pemain membuka halaman Bomb Party, memilih bahasa room, lalu memilih **Create Room**, memasukkan **6-digit room code**, atau menekan **Join Room** pada daftar room waiting publik.
 2. Backend membuat atau menemukan room, lalu mengembalikan state room.
 3. Host menekan **Start** setelah minimal 2 pemain bergabung.
-4. Server memilih pemain pertama secara acak, memilih prompt, dan membuat turn 1 dengan countdown 5 detik.
+4. Server memilih pemain pertama secara acak, memilih prompt sesuai bahasa room, dan membuat turn 1 dengan countdown 5 detik.
 5. Pemain yang mendapat giliran melihat countdown (turn 1) atau langsung melihat bom menyala (turn 2+), lalu mengirim kata.
-6. Kata divalidasi di server: format, terkandung prompt, ada di kamus, dan belum dipakai di match tersebut.
+6. Kata divalidasi di server: format, terkandung prompt, ada di kamus bahasa room, dan belum dipakai di match tersebut.
 7. Kata valid diterima; giliran berpindah ke pemain hidup berikutnya dan turn baru langsung masuk fase menjawab dengan jadwal bom baru.
 8. Jika timer habis, pemain kehilangan 1 nyawa dan giliran berpindah; pemain baru tereliminasi saat nyawanya 0 dan tetap di room sebagai penonton.
 9. Pemain terakhir yang masih hidup menang; hasil dan statistik disimpan.
@@ -85,8 +86,8 @@ Bomb Party **layak secara teknis** untuk skala kecil (portfolio / komunitas keci
 
 Rekomendasi awal:
 
-- Feature flag `bomb_party.enabled` default `false` sampai QA dan pengukuran hosting selesai.
-- Maksimum **2 room aktif** secara bersamaan pada peluncuran awal; ceiling operasional 5 room hanya setelah pengukuran hosting. Dua room 4 pemain yang dipakai terus-menerus sudah dapat menghasilkan ~12.000 hits/jam, jadi cap ini adalah pengaman kuota, bukan target kapasitas.
+- Feature flag `bomb_party.enabled` kini `true` dengan kebijakan **PUBLIC** tanpa allowlist; `controlled_test.enabled` tetap `false`.
+- Maksimum **2 room aktif** secara bersamaan pada peluncuran; ceiling operasional 5 room hanya setelah pengukuran hosting. Dua room 4 pemain yang dipakai terus-menerus sudah dapat menghasilkan ~12.000 hits/jam, jadi cap ini adalah pengaman kuota, bukan target kapasitas.
 - Maksimum **8 pemain** dan **8 spectator eksternal** per room. Pemain yang tereliminasi tetap anggota room (bukan spectator eksternal) dan tidak memakai slot ini.
 - Polling: pemain aktif 2 detik, pemain menunggu 4 detik, lobby 4 detik, spectator 12 detik. Lobby melakukan backoff ke 8 detik setelah 60 detik tanpa perubahan dan 15 detik setelah 3 menit.
 - Countdown 5 detik hanya untuk turn pertama; `handoff_ms = 0` sehingga turn 2+ langsung fase menjawab (`ready_at = created_at`). Fuse 15–28 detik dan network grace 500 ms; semuanya bagian dari jadwal server, bukan aktivasi berbasis poll.
@@ -131,9 +132,10 @@ Tidak ada koneksi persisten. Setiap request membuka koneksi PDO, membaca/menulis
 | Dictionary helper | `app/Helpers/BombPartyDictionary.php` | Normalisasi kata, validasi format, lookup kamus, prompt selection. |
 | Page view | `views/games/bomb-party.php` | Lobby, room, arena, result modal; semantic HTML + shared layout. |
 | Client JS | `public/assets/games/bomb-party/` | API client, polling manager, DOM view, bomb animation, audio. |
-| Migration | `database/migrations/2026-12-14_phase-4.9_bomb_party.sql` | Additive `bp_*` tables; no existing table altered. |
-| Dictionary seed | `database/seeds/bomb_party_dictionary.sql` | Kamus bahasa Indonesia yang sudah dinormalisasi. |
-| Prompt seed | `database/seeds/bomb_party_prompts.sql` | Kombinasi huruf dan jumlah kata yang tersedia. |
+| Migration | `database/migrations/` (9 file additive) | Tabel `bp_*` + kolom lobby/rematch/nyawa/bahasa + PK komposit; tidak mengubah tabel platform |
+| Dictionary seed | `database/seeds/bomb-party/dictionary/*.sql` | Kamus Indonesian (`id`, 134,025 kata) dan English (`en`, 67,951 kata) yang sudah dinormalisasi |
+| Prompt seed | `database/seeds/bomb-party/prompts/*.sql` | Prompt Indonesian (18,252; 2,239 aktif) dan English (200; 200 aktif) beserta `word_count` |
+| Seed manifest | `database/seeds/bomb-party/manifest.json` | Inventaris 6 file paket seed, provenance/lisensi, jumlah kata/prompt/aktif per bahasa |
 
 ### 3.3 Why this architecture
 
@@ -190,7 +192,7 @@ return [
 - Room code: 6 digit numerik, `100000`–`999999`, unik di antara room yang tersimpan. Generate dengan `random_int()`, retry jika bentrok.
 - Kapasitas: 2–8 pemain aktif. Pemain ke-9 dan seterusnya dapat menjadi spectator eksternal (maksimum 8) atau ditolak. Pemain yang tereliminasi tetap anggota room dengan `role = 'player'` dan `status = 'eliminated'`, sehingga tidak memakai slot spectator eksternal.
 - Satu pemain hanya boleh berada di satu room aktif. Jika sudah di room lain, minta leave terlebih dahulu.
-- Room private: tidak ada daftar room publik dan tidak ada matchmaking.
+- Room publik: daftar room `waiting` dapat dilihat tamu dengan guest identity (polling daftar 20 detik), tetapi tidak ada matchmaking otomatis/ranked; pemain tetap harus join eksplisit.
 - Host adalah pemain pertama yang membuat room. Host dapat start, close, dan (opsional) kick pemain di lobby.
 - Jika host keluar saat lobby, host berpindah ke pemain aktif yang paling awal bergabung. Jika tidak ada pemain, room menjadi `abandoned`.
 - Pemain yang keluar saat match berlangsung dianggap forfeit dan tereliminasi. Menutup tab tidak otomatis forfeit; pemain kehilangan 1 nyawa setiap kali gilirannya timeout dan tereliminasi saat nyawanya habis.
@@ -212,7 +214,7 @@ return [
   - hanya berisi huruf `a`–`z` (setelah lowercase);
   - panjang 3–32 karakter;
   - mengandung prompt sebagai substring;
-  - ada di kamus bahasa Indonesia;
+  - ada di kamus bahasa room (`id` atau `en`);
   - belum pernah diterima di match tersebut (case-insensitive).
 - Kata yang tidak valid tidak menghabiskan giliran; pemain dapat mencoba lagi sampai bomb meledak. Percobaan invalid tetap kena rate limit.
 - Kata yang valid langsung menyelesaikan turn. Giliran berpindah ke pemain hidup berikutnya; prompt baru dipilih; jadwal bom berikutnya dibuat segera oleh server dalam transaksi yang sama.
@@ -378,7 +380,9 @@ Menyimpan room dan state level atas.
 | `host_player_id` | BIGINT UNSIGNED | FK `players.id` |
 | `status` | ENUM | `waiting`, `playing`, `finished`, `abandoned`, `expired` |
 | `max_players` | TINYINT UNSIGNED | 2–8, default 8 |
+| `language` | VARCHAR(10) | Bahasa room: `id` (default) atau `en` |
 | `active_match_id` | BIGINT UNSIGNED NULL | Logical reference ke `bp_matches.id`; tanpa FK untuk menghindari circular FK |
+| `rematch_expires_at` | DATETIME(3) NULL | Batas window rematch; NULL jika tidak ada permintaan rematch |
 | `state_version` | INT UNSIGNED | Dinaikkan setiap perubahan state yang terlihat client |
 | `last_activity_at` | DATETIME(3) | Update maksimal tiap 30 detik saat polling |
 | `expires_at` | DATETIME(3) | Batas absolut room |
@@ -512,41 +516,46 @@ Aturan:
 
 ### 5.7 `bp_dictionary`
 
-Kamus bahasa Indonesia yang sudah dinormalisasi.
+Kamus Indonesian dan English yang sudah dinormalisasi, dipisahkan oleh `language`.
 
 | Column | Type | Notes |
 |---|---|---|
-| `word` | VARCHAR(32) ASCII | PK, lowercase |
+| `word` | VARCHAR(32) ASCII | PK komposit bersama `language`, lowercase |
 | `word_len` | TINYINT UNSIGNED | Panjang kata |
 | `is_common` | TINYINT(1) | Untuk pemilihan prompt/validasi tambahan |
+| `language` | VARCHAR(10) | Bagian PK; `id` (default) atau `en` |
 
 Index:
-- `PRIMARY KEY (word)`
+- `PRIMARY KEY (word, language)`
 - `KEY idx_bp_dictionary_len (word_len)`
+- `KEY idx_bp_dictionary_language_word (language, word)`
 
 Aturan:
 - Hanya `^[a-z]{3,32}$`.
 - Tidak ada spasi, tanda hubung, apostrof, angka, nama diri, atau singkatan.
-- Lookup memakai prepared statement `SELECT 1 FROM bp_dictionary WHERE word = ? LIMIT 1`.
-- Tabel ini read-only saat runtime; diisi oleh seed.
+- Lookup memakai prepared statement `SELECT 1 FROM bp_dictionary WHERE word = ? AND language = ? LIMIT 1`.
+- Tabel ini read-only saat runtime; diisi oleh seed. Jumlah: Indonesian 134,025 kata; English 67,951 kata.
 
 ### 5.8 `bp_prompts`
 
-Kombinasi huruf yang valid dan jumlah kata yang tersedia.
+Kombinasi huruf yang valid dan jumlah kata yang tersedia per bahasa.
 
 | Column | Type | Notes |
 |---|---|---|
-| `prompt` | VARCHAR(3) ASCII | PK, lowercase |
-| `word_count` | INT UNSIGNED | Jumlah kata dalam kamus yang mengandung prompt |
+| `prompt` | VARCHAR(3) ASCII | PK komposit bersama `language`, lowercase |
+| `word_count` | INT UNSIGNED | Jumlah kata dalam kamus bahasa tersebut yang mengandung prompt |
 | `is_active` | TINYINT(1) | Default 1 |
+| `language` | VARCHAR(10) | Bagian PK; `id` (default) atau `en` |
 | `updated_at` | DATETIME(3) | |
 
 Index:
-- `PRIMARY KEY (prompt)`
+- `PRIMARY KEY (prompt, language)`
 - `KEY idx_bp_prompts_active_count (is_active, word_count)`
+- `KEY idx_bp_prompts_language_active_count (language, is_active, word_count)`
 
 Aturan:
-- Kriteria prompt aktif (Phase 9E-2): `word_count >= 30` **dan** minimal 8 kata umum (`bp_dictionary.is_common = 1`) yang mengandung prompt. Builder `tools/build-bomb-party-lexicon.php` menandai `is_active = 1` hanya untuk prompt terkurasi yang memenuhi kedua syarat; prompt lain tetap tersimpan dengan `is_active = 0`.
+- Kriteria prompt aktif (Phase 9E-2): `word_count >= 30` **dan** minimal 8 kata umum (`bp_dictionary.is_common = 1`) yang mengandung prompt pada bahasa yang sama. Builder menandai `is_active = 1` hanya untuk prompt terkurasi yang memenuhi kedua syarat; prompt lain tetap tersimpan dengan `is_active = 0`.
+- Jumlah prompt: Indonesian 18,252 (2,239 aktif); English 200 (200 aktif); total 18,452 prompt dan 2,439 aktif.
 - Prompt aktif hanya 2–3 huruf; engine memilih 70% prompt 2 huruf dan 30% prompt 3 huruf memakai `random_int()`, lalu memilih prompt dengan `ORDER BY RAND()`.
 - Prompt **tidak boleh sudah muncul di `bp_turns` untuk match yang sama**. Jika kombinasi panjang yang diminta habis, engine mencoba semua prompt aktif yang belum terpakai; jika seluruh prompt aktif sudah terpakai, pilih prompt aktif dengan `word_count` terbesar (`ORDER BY word_count DESC, prompt ASC`) dan izinkan reuse.
 - `word_count` dihitung ulang saat kamus di-seed/diubah. `word_count` adalah total kata valid; jumlah kata umum dihitung saat build/evaluasi.
@@ -666,21 +675,23 @@ bp_matches.current_turn_id ···> bp_turns.id (logical, no FK)
 
 | Method | Path | Purpose | Auth |
 |---|---|---|---|
-| `POST` | `/api/bomb-party/rooms` | Buat room baru | Guest + CSRF |
-| `POST` | `/api/bomb-party/rooms/join` | Join berdasarkan `code` | Guest + CSRF |
+| `GET` | `/api/bomb-party/rooms/list` | Daftar room `waiting` publik yang masih menerima pemain | Guest |
+| `POST` | `/api/bomb-party/rooms` | Buat room baru (termasuk `language` `id`/`en`) | Guest + CSRF |
+| `POST` | `/api/bomb-party/rooms/join` | Join berdasarkan `code` (kode atau daftar room) | Guest + CSRF |
 | `GET` | `/api/bomb-party/rooms/{code}/state` | Poll state room | Guest |
 | `POST` | `/api/bomb-party/rooms/{code}/ready` | Set ready/unready di lobby | Guest + CSRF |
 | `POST` | `/api/bomb-party/rooms/{code}/start` | Mulai match (host) | Guest + CSRF |
 | `POST` | `/api/bomb-party/rooms/{code}/word` | Submit kata | Guest + CSRF |
 | `POST` | `/api/bomb-party/rooms/{code}/leave` | Keluar / forfeit | Guest + CSRF |
 | `POST` | `/api/bomb-party/rooms/{code}/close` | Tutup room (host) | Guest + CSRF |
-| `POST` | `/api/bomb-party/rooms/{code}/rematch` | Match baru di room yang sama (opsional) | Guest + CSRF |
-| `POST` | `/api/bomb-party/rooms/{code}/kick` | Keluarkan pemain di lobby (opsional) | Guest + CSRF |
+| `POST` | `/api/bomb-party/rooms/{code}/rematch` | Buka window rematch di room yang sama | Guest + CSRF |
+| `POST` | `/api/bomb-party/rooms/{code}/rematch/ready` | Ready untuk rematch | Guest + CSRF |
+| `POST` | `/api/bomb-party/rooms/{code}/kick` | Keluarkan pemain di lobby (host) | Guest + CSRF |
 
 Catatan:
-- `rematch` dan `kick` adalah opsional; jangan menahan Phase 4.9 jika scope membengkak.
+- `rematch`/`rematch/ready` dan `kick` sudah diimplementasikan pada Phase 4.9d.
 - Tidak ada endpoint chat, reaction, atau voice.
-- Tidak ada endpoint publik untuk daftar room.
+- Daftar room publik hanya mengembalikan room `waiting` yang masih menerima pemain; detail room `playing`/`finished` tidak diekspos oleh daftar.
 
 ### 6.3 Create room
 
@@ -689,6 +700,7 @@ Request:
 ```json
 {
   "max_players": 8,
+  "language": "id",
   "_token": "<csrf>"
 }
 ```
@@ -702,7 +714,8 @@ Response `201`:
     "code": "482913",
     "status": "waiting",
     "host_player_id": 12,
-    "max_players": 8
+    "max_players": 8,
+    "language": "id"
   },
   "you": {
     "player_id": 12,
@@ -715,7 +728,8 @@ Response `201`:
 ```
 
 Aturan:
-- `max_players` default 8; valid 2–8.
+- `max_players` default 8; valid 2-8.
+- `language` default `id`; nilai yang diterima hanya `id` atau `en` dan menentukan kamus/prompt room.
 - Buat kode 6 digit, retry maksimum 10 kali jika bentrok.
 - Batas 3 create per menit per player+IP.
 - Satu pemain tidak boleh membuat room baru jika masih aktif di room lain.
@@ -944,7 +958,7 @@ if (preg_match('/^[a-z]{3,32}$/', $normalized) !== 1) {
 9. Bandingkan `request_time` dengan `hard_deadline_at`: jika sudah lewat, selesaikan timeout (kurangi 1 nyawa; eliminasi hanya bila nyawa 0) di transaksi yang sama, lalu kembalikan `409 TURN_EXPIRED`.
 10. Validasi format kata.
 11. Cek prompt: `str_contains($word, $prompt)`.
-12. Cek kamus: `SELECT 1 FROM bp_dictionary WHERE word = ?`.
+12. Cek kamus bahasa room: `SELECT 1 FROM bp_dictionary WHERE word = ? AND language = ?`.
 13. Cek belum dipakai: unique `(match_id, word)` (atau query).
 14. Insert word; selesaikan turn; buat turn berikutnya dengan jadwal baru; update match/room; jika tersisa 1 pemain hidup, finish match dan update stats.
 15. Commit; return state.
@@ -954,14 +968,14 @@ Jika langkah 10–13 gagal, rollback dan kembalikan error; deadline tidak diperp
 ### 7.3 Dictionary lookup
 
 - Server-side only. Kamus tidak dikirim ke browser.
-- Prepared statement per kata; index primary key.
+- Prepared statement per kata dengan parameter `language` room; index `(language, word)` dan PK `(word, language)`.
 - Untuk mencegah brute force kamus, rate limit submit dan invalid attempts.
 - Jangan memakai `LIKE '%kata%'` untuk lookup; exact match.
 - Untuk menghitung `word_count` prompt, lakukan saat build/seed, bukan saat runtime.
 
 ### 7.4 Prompt selection
 
-- Prompt disimpan di `bp_prompts`; hanya prompt dengan `is_active = 1` (yaitu yang saat build memenuhi `word_count >= 30` dan `common >= 8`) yang boleh dipilih.
+- Prompt disimpan di `bp_prompts` per bahasa; hanya prompt dengan `language` room dan `is_active = 1` (yang saat build/evaluasi memenuhi `word_count >= 30` dan `common >= 8` pada bahasa tersebut) yang boleh dipilih.
 - Engine memilih panjang 2 atau 3 huruf dengan bobot config 70/30 memakai `random_int()`, lalu memilih prompt aktif yang belum terpakai dengan `ORDER BY RAND() LIMIT 1`.
 - Prompt tidak boleh sudah muncul di match yang sama (lihat §5.8 dan §11.6). Jika kombinasi panjang habis, coba semua prompt aktif belum terpakai; jika seluruhnya terpakai, fallback ke prompt aktif dengan `word_count` terbesar.
 - Prompt lowercase 2–3 huruf; tampilkan uppercase di UI.
@@ -1128,37 +1142,35 @@ Catatan:
 - **Koneksi MySQL:** 11 request/detik × durasi koneksi ~50 ms ≈ 0,6 koneksi serentak, jauh di bawah `max_connections` (~10). Hindari query lambat dan jangan menahan transaksi saat parsing/validasi mahal.
 - **Yang menjadi batas utama adalah volume hits harian**, bukan concurrency. `max_active_rooms` membatasi risiko entry process, bukan kuota harian.
 
-### 8.4 Operational caps (proposed config)
+### 8.4 Operational caps (config aktual — PUBLIC)
 
 ```php
-'bomb_party' => [
-    'enabled' => false,
-    'max_active_rooms' => 2,
-    'max_players' => 8,
-    'max_spectators' => 8,
-    'poll_active_ms' => 2000,
-    'poll_waiting_ms' => 4000,
-    'poll_lobby_ms' => 4000,
-    'poll_spectator_ms' => 12000,
-    'lobby_backoff_ms' => 8000,
-    'lobby_backoff_after_ms' => 60000,
-    'lobby_slow_ms' => 15000,
-    'countdown_ms' => 5000,
-    'handoff_ms' => 0,
-    'turn_fuse_min_ms' => 15000,
-    'turn_fuse_max_ms' => 28000,
-    'network_grace_ms' => 500,
+// config/bomb_party.php (ringkas; nilai aktual lihat file)
+return [
+    'enabled' => true,
+    'controlled_test' => [
+        'enabled' => false,
+        'player_ids' => [],
+        'expires_at' => null,
+        'max_active_rooms' => 1,
+        'max_players_per_room' => 2,
+    ],
+    'limits' => [
+        'max_active_rooms' => 2,
+        'max_players_per_room' => 8,
+        'min_players_to_start' => 2,
+        'max_spectators_per_room' => 8,
+    ],
     'lives' => ['default' => 3],
-    'max_match_seconds' => 900,
-    'room_waiting_ttl_seconds' => 1800,
-    'retention_days' => 7,
-    'lexicon_max_words' => 400000,
-    'lexicon_min_prompt_word_count' => 30,
-    'lexicon_min_prompt_common_words' => 8,
-],
+    // poll: current 2000, waiting 4000, lobby 4000,
+    // lobby_backoff_ms [8000, 15000], spectator 12000, result 8000
+    // timer: handoff_ms 0, countdown_ms 5000, fuse 15000–28000, grace 500
+    // lexicon: min_prompt_word_count 30, min_prompt_common_words 8,
+    //          prompt_lengths [2, 3], prompt_mix_percent [70, 30]
+];
 ```
 
-- `enabled` harus dicek di page controller dan API controller; jika false, tampilkan "Multiplayer belum tersedia" dan jangan buat room.
+- `enabled = true` berarti mode **PUBLIC** tanpa allowlist; `controlled_test.enabled = false` menjaga blok QA tetap tertutup. Page controller dan API controller tetap memeriksa akses, cookie guest, CSRF, otorisasi, dan rate limit.
 - `max_active_rooms` dihitung dari `bp_rooms.status IN ('waiting','playing')`; create ditolak `503` jika penuh. Nilai peluncuran 2; jangan naikkan ke 5 tanpa pengukuran hits dan entry process.
 - `max_match_seconds` adalah batas absolut untuk mencegah match menggantung dan menghabiskan hits.
 - `lexicon_max_words` adalah guard build-time, bukan runtime; nilainya tidak memengaruhi query.
@@ -1166,42 +1178,40 @@ Catatan:
 - Invariant yang harus divalidasi saat startup: `handoff_ms === 0`, `countdown_ms >= 0`, `fuse_min_ms > 0`, `fuse_max_ms >= fuse_min_ms`, `network_grace_ms >= 0`, `lives.default` 1–10, `2 <= min_players_to_start <= max_players_per_room <= 8`, dan threshold prompt non-negatif. Jika dilanggar, fail fast di environment non-production.
 - Semua nilai dapat diubah tanpa migrasi, tetapi perubahan hanya berlaku untuk turn/match baru karena jadwal yang sudah ada memakai snapshot tersimpan.
 
-### 8.4.1 Controlled production test access (Phase 9E-1)
+### 8.4.1 Controlled production test access (nonaktif; retained for QA)
 
-Bomb Party tetap gagal tertutup untuk publik selama Phase 9E-1. tracked
-`config/bomb_party.php` memakai `enabled => false`, dan row game
-`games.is_active` tetap `0`.
+Bomb Party sekarang **PUBLIC**: tracked `config/bomb_party.php` memakai
+`enabled => true`, `controlled_test.enabled => false`, dan row game
+`games.is_active = 1` (`is_featured = 1`, `sort_order = 7`). Tidak ada
+allowlist yang membatasi akses publik.
 
-Untuk pengujian production yang tidak membuka akses publik, server dapat
-menyediakan `config/bomb_party.local.php` (gitignored dan diblokir akses web
-langsung) dengan kontrak berikut:
+Blok `controlled_test` tetap tersedia di kode untuk QA terbatas, tetapi
+nonaktif. Dalam mode publik saat ini (`enabled => true`), halaman
+`GET /games/bomb-party/play` dapat diakses semua tamu dengan cookie guest valid
+dan row game `bomb-party` aktif/featured sehingga tampil di katalog/detail.
+Jika suatu saat server memakai `config/bomb_party.local.php` untuk pengujian
+terkontrol (dan menonaktifkan public `enabled` secara bersamaan), kontraknya:
 
-- `controlled_test.enabled = true`;
+- `controlled_test.enabled = true`; public `enabled` harus `false`;
 - tepat dua `player_id` unik dan positif;
 - `expires_at` wajib dengan format UTC `YYYY-MM-DDTHH:MM:SSZ`;
 - `max_active_rooms = 1` dan `max_players_per_room = 2`;
 - `controlled_test` tidak boleh aktif bersamaan dengan public `enabled = true`.
 
-Controlled mode bersifat eksklusif. Player ID hanya selector; akses tetap
-memerlukan cookie guest `HttpOnly` yang valid dan hasil resolusi
-`PlayerIdentity::current()`. Nickname, query parameter, dan body request tidak
-pernah menjadi sumber otorisasi.
-
-Page `GET /games/bomb-party/play` tetap 404 untuk anonymous, player non-allowlist,
-dan setelah expiry. Dua tester yang terotorisasi dapat memuat metadata row
-Bomb Party yang inactive tanpa membuat game tersebut muncul di katalog/detail
-publik. API juga memerlukan identitas guest, CSRF untuk setiap POST, membership/
-host/turn authorization, dan rate limiter yang tidak berubah.
+Dalam mode terkontrol itu, halaman dan API tetap memerlukan cookie guest
+`HttpOnly` yang valid dan hasil resolusi `PlayerIdentity::current()`, dan akses
+dibatasi pada allowlist sampai expiry. Nickname, query parameter, dan body
+request tidak pernah menjadi sumber otorisasi.
 
 Runtime `max_active_rooms` di-enforce di dalam transaksi pembuatan room.
 Count dan insert diserialisasi dengan lock pada row game Bomb Party agar dua
 request bersamaan tidak sama-sama melewati batas. Respons cap adalah HTTP 503
 `ROOM_CAP_REACHED`.
 
-Shutdown dilakukan dengan menghapus override, menonaktifkan controlled block,
-atau menunggu expiry. Setelah itu page dan API kembali 404 `FEATURE_DISABLED`;
-client juga menghentikan polling ketika menerima error tersebut. Override ini
-adalah alat QA sementara, bukan mekanisme aktivasi publik.
+Shutdown pengujian terkontrol dilakukan dengan menghapus override,
+menonaktifkan controlled block, atau menunggu expiry. Mode publik tetap
+berjalan lewat `enabled => true`. Override controlled_test adalah alat QA
+sementara, bukan mekanisme aktivasi publik.
 
 ### 8.5 What happens when hosting limits are near
 
@@ -1258,7 +1268,7 @@ Implementasi:
 - 6 digit numerik memiliki 900.000 kemungkinan; room aktif hanya sedikit.
 - Join rate limit 10/menit per IP membuat enumerasi tidak praktis.
 - Kode bukan rahasia kriptografis; jangan gunakan sebagai autentikasi. Pemain tetap harus punya guest identity.
-- Jangan membocorkan daftar room atau status "kode ada/tidak" secara berlebihan; response `404` generik.
+- Daftar room `waiting` publik memang tersedia untuk tamu dengan guest identity; jangan membocorkan detail room `playing`/`finished` atau status internal di luar field ringkas daftar (kode, bahasa, jumlah pemain, status). Response `404` tetap generik untuk kode tidak ditemukan.
 
 ### 9.5 Gameplay integrity
 
@@ -1315,9 +1325,11 @@ Jika diperlukan setelah MVP:
 ### 10.2 Lobby
 
 - Hero singkat: "Bomb Party — susun kata, jangan sampai bom meledak."
+- Pilihan bahasa room (`Indonesian`/`English`) untuk create room.
 - Dua aksi utama:
   - **Create Room** (jika belum di room).
   - **Join Room** dengan input 6 digit dan tombol Join.
+- Daftar room `waiting` publik yang dapat di-join (polling 20 detik; berhenti saat tab hidden atau pemain sudah di room).
 - Setelah create/join:
   - tampilkan kode besar + tombol Copy Code / Copy Link;
   - daftar pemain dengan host badge, seat color, status;
@@ -1404,16 +1416,18 @@ Jika diperlukan setelah MVP:
 
 ---
 
-## 11. Indonesian Dictionary and Prompt Strategy
+## 11. Bilingual Dictionary and Prompt Strategy (Indonesian and English)
 
 ### 11.1 Requirements
 
-- Kata bahasa Indonesia yang umum dan dapat diketik pemain.
+- Kata yang umum dan dapat diketik pemain, terpisah per bahasa (`id`, `en`).
+- Bahasa room menentukan kamus dan prompt yang dipakai; tidak ada fallback diam-diam antar bahasa.
 - Tidak membocorkan kamus ke client.
 - Ukuran cukup besar untuk prompt 2–3 huruf, tetapi tidak membebani database/import.
 - Lisensi jelas dan aman untuk dipublikasikan di repository.
 - Tidak mengandung nama diri, singkatan, kata dengan spasi/tanda hubung, atau karakter non-ASCII.
 - Bisa diperbarui tanpa mengubah kode engine.
+- Jumlah saat ini: Indonesian 134,025 kata / 18,252 prompt / 2,239 aktif; English 67,951 kata / 200 prompt / 200 aktif.
 
 ### 11.2 Verified source: Hunspell `id_ID`
 
@@ -1454,10 +1468,10 @@ Jika diperlukan setelah MVP:
    - `COPYING` (LGPL-3.0);
    - `NOTICE.md`: URL upstream, commit SHA, tanggal pengambilan, SHA-256 `id_ID.dic`/`id_ID.aff`, copyright holder, lisensi yang dideklarasikan (`LGPL-3.0-only`), kutipan komentar GPL 2004/2014, dan catatan provenance KBBI;
    - `CHANGES.md`: daftar transformasi (strip flag, ekspansi afiks, lowercase, filter regex, buang kapital/spasi/tanda baca, dedupe, sort) dan tanggal.
-3. Seed turunan `bomb_party_dictionary.sql` adalah **versi modifikasi** dari `.dic`, sehingga didistribusikan sebagai **LGPL-3.0-only** dengan notice dan change statement yang sama. Ini file data terpisah dari kode aplikasi (mere aggregation); kode engine hanya membaca data, tidak menyalin isi kamus.
+3. Seed turunan `bomb_party_dictionary_001.sql` + `bomb_party_dictionary_002.sql` (dan prompt `bomb_party_prompts_001.sql`) adalah **versi modifikasi** dari `.dic`, sehingga didistribusikan sebagai **LGPL-3.0-only** dengan notice dan change statement yang sama. Ini file data terpisah dari kode aplikasi (mere aggregation); kode engine hanya membaca data, tidak menyalin isi kamus.
 4. Jangan menyertakan definisi, contoh kalimat, atau prosa KBBI. Hanya headword satu kata yang lolos filter.
 5. Importer harus **source-agnostic**: `tools/build-bomb-party-lexicon.php` menerima salah satu input: (a) pasangan Hunspell `.aff`/`.dic` untuk diekspansi, atau (b) file kata-per-baris yang sudah final. Mengganti sumber berarti mengganti input, bukan kode atau skema.
-6. Feature flag tetap `false` sampai QA dan pengukuran hosting selesai. Jika ada keberatan hak, hapus data pack dan re-seed dari sumber lain tanpa menyentuh engine.
+6. Status publik: `bomb_party.enabled = true` (PUBLIC tanpa allowlist), `controlled_test.enabled = false`. Jika ada keberatan hak, hapus data pack dan re-seed dari sumber lain tanpa menyentuh engine.
 7. Cantumkan kredit di `NOTICE.md` dan di credits halaman Bomb Party: "Kamus: hunspell-id (LGPL-3.0)".
 
 **Fallback:** jika approval ini tidak diterima, 4.9a tetap dapat berjalan dengan **root-only lexicon** (42.906 kata) plus daftar tambahan kecil kata turunan umum yang ditulis proyek. Game tetap playable, tetapi lebih banyak jawaban wajar ditolak.
@@ -1465,6 +1479,8 @@ Jika diperlukan setelah MVP:
 ### 11.4 Affix expansion (required for gameplay quality)
 
 Karena `.dic` root-only, tanpa ekspansi pemain akan ditolak saat mengetik `makanan` atau `bermain`. Itu adalah hal paling wajar yang diketik pemain, sehingga ekspansi adalah bagian wajib 4.9a, bukan enhancement opsional.
+
+**English (`en`) source:** English Speller Database (ESDB, formerly SCOWLv2), <https://github.com/en-wl/wordlist>, copyright 2000–2026 Kevin Atkinson, MIT-like permission notice di `database/data/bomb-party/en/esdb/COPYING`; sebagian besar sumber berasal dari Public Domain (12dicts, ENABLE2K). Builder `tools/build-english-dictionary.php` menghasilkan 67,951 kata (`bomb_party_dictionary_en_001.sql`) dan `tools/build-english-prompts.php` menghasilkan 200 prompt (140 dua huruf, 60 tiga huruf; `bomb_party_prompts_en_001.sql`). Filter sama: 3–32 huruf lowercase, tanpa singkatan/nama diri/karakter non-ASCII.
 
 `tools/build-bomb-party-lexicon.php` harus:
 
@@ -1474,7 +1490,7 @@ Karena `.dic` root-only, tanpa ekspansi pemain akan ditolak saat mengetik `makan
 4. Filter hasil: lowercase, `^[a-z]{3,32}$`, buang bentuk dengan spasi, tanda baca, atau digit.
 5. Batasi output dengan `lexicon_max_words` (default 400.000) dan laporkan jumlah per aturan. Jika melebihi, kurangi kedalaman ekspansi sebelum menaikkan cap.
 6. Hasilkan SQL seed dalam batch ≤ 500 baris dan file chunk ≤ 2 MB (batas `max_allowed_packet` dan batas file 10 MB). Jangan membuat satu file SQL besar.
-7. Hitung `word_count` prompt dalam PHP saat build (bukan `LIKE '%xx%'` di SQL), lalu emit `bomb_party_prompts.sql`.
+7. Hitung `word_count` prompt dalam PHP saat build (bukan `LIKE '%xx%'` di SQL), lalu emit chunk `prompts/bomb_party_prompts_001.sql` (`id`) dan `prompts/bomb_party_prompts_en_001.sql` (`en`).
 
 **Acceptance test wajib.** Daftar kata turunan umum berikut harus diterima setelah build:
 
@@ -1531,19 +1547,19 @@ Deliverables:
 - Migration additive `bp_*` tables.
 - Data pack `database/data/bomb-party/hunspell-id/` berisi `.dic`, `.aff`, `COPYING`, `NOTICE.md`, `CHANGES.md`.
 - `tools/build-bomb-party-lexicon.php`: importer source-agnostic + ekspansi afiks + filter + emit SQL per chunk.
-- `bp_dictionary` seed hasil build (root + bentuk turunan) dengan license notice.
-- `bp_prompts` seed + `word_count` yang dihitung saat build.
-- `BombPartyDictionary` helper (normalize, validate, lookup).
+- `bp_dictionary` seed hasil build (root + bentuk turunan) dengan license notice; Indonesian 134,025 kata dan English 67,951 kata tersimpan per `language`.
+- `bp_prompts` seed Indonesian 18,252 prompt (2,239 aktif) dan English 200 prompt (200 aktif) dengan `word_count` per bahasa.
+- `BombPartyDictionary` helper (normalize, validate, lookup dengan parameter `language`).
 - Config `bomb_party` dengan feature flag, caps, dan invariant check.
-- Unit checks untuk normalisasi, prompt containment, lookup, prompt count, dan daftar acceptance kata turunan.
-- Tidak ada UI/API publik pada step ini; feature flag tetap false.
+- Unit checks untuk normalisasi, prompt containment, lookup per bahasa, prompt count, dan daftar acceptance kata turunan.
+- Step historis 4.9a dimulai dengan flag `false`; status terkini PUBLIC (`enabled => true`, `controlled_test.enabled => false`).
 
 Exit criteria:
 - Migration berhasil di local dan rollback aman (drop tabel baru) pada database uji.
 - Build lexicon melaporkan jumlah kata akhir dan jumlah per aturan; output ≤ `lexicon_max_words`.
 - Acceptance test §11.4 lulus; tidak ada karakter invalid.
 - Prompt aktif memiliki minimal 30 kata valid dan 8 kata umum (`bp_prompts.is_active = 1` hanya untuk yang memenuhi kriteria ini).
-- Seed terpecah menjadi chunk ≤ 2 MB dan dapat diimpor ulang tanpa duplikat.
+- Seed terpecah menjadi chunk ≤ 2 MB. Seed Indonesian (`dictionary_001`, `dictionary_002`, `prompts_001`) memakai `ON DUPLICATE KEY UPDATE` sehingga dapat di-refresh/diimpor ulang; seed English (`dictionary_en_001`, `prompts_en_001`) memakai `INSERT INTO` biasa sehingga diimpor satu kali saat data `en` belum ada dan tidak boleh diimpor ulang tanpa rekonsiliasi.
 - `NOTICE.md` dan `CHANGES.md` ada dan menyebut lisensi LGPL-3.0-only.
 - Tidak ada perubahan pada tabel existing.
 
@@ -1552,7 +1568,7 @@ Exit criteria:
 Deliverables:
 - `BombPartyController::play()` + view lobby.
 - Perubahan generik `GameController::play()` untuk key `view` dan pengecualian `engine = multiplayer`.
-- Seed game row `bomb-party` (kategori `Party`, `is_active = 0` sampai Phase 4.10 mengaktifkannya bersama feature flag) + `games/bomb-party/index.php`.
+- Seed game row `bomb-party` (kategori `Party`; status terkini `is_active = 1`, `is_featured = 1`, `sort_order = 7`) + `games/bomb-party/index.php`.
 - Route API `/api/bomb-party/*` di `routes/web.php`.
 - `BombPartyApiController` endpoints create/join/state/leave.
 - `BombPartyRoomModel` + room code generation + cleanup.
@@ -1625,7 +1641,7 @@ Exit criteria:
 - Regression score submission, `play_nonce`, `score_submissions`, leaderboard, profile, reviews, admin.
 - Cross-browser test (Chrome/Edge/Firefox/Safari jika tersedia).
 - Production migration dan seed dictionary/prompts.
-- Feature flag dinyalakan dengan caps rendah; monitor hits/entry process.
+- Feature flag publik (`enabled => true`) dengan caps rendah; monitor hits/entry process dan turunkan cap/nonaktifkan sementara bila threshold hosting terlampaui.
 - Update `docs/DEVELOPMENT.md`, `docs/DATABASE.md`, `docs/GAME_DEVELOPMENT.md`, `docs/PRD.md`.
 - Tidak ada perubahan pada data lama; tidak ada Stickman Duel.
 
@@ -1739,6 +1755,8 @@ Exit criteria:
 - [ ] Seed kamus mencantumkan lisensi LGPL-3.0-only dan change statement.
 - [ ] Tidak ada definisi/prosa KBBI di seed.
 - [ ] Acceptance test §11.4 lulus.
+- [ ] Lisensi English ESDB `database/data/bomb-party/en/esdb/COPYING` dan notice seed English tersedia.
+- [ ] Seed bilingual: Indonesian 134,025 kata / 18,252 prompt (2,239 aktif); English 67,951 kata / 200 prompt (200 aktif); total 201,976 / 18,452 / 2,439.
 - [ ] `bp_dictionary` tidak dapat diakses via web (`database/.htaccess`).
 - [ ] Kredit kamus tampil di halaman Bomb Party / `NOTICE.md`.
 
@@ -1772,9 +1790,9 @@ Setelah persetujuan ini, implementasi dapat dimulai dari 4.9a tanpa mengubah tab
 
 ---
 
-## 15. Explicitly Removed: Stickman Duel
+## 15. Explicitly CANCELLED: Stickman Duel
 
-Stickman Duel **tidak ada** di roadmap dan **tidak akan dibuat**:
+Stickman Duel **CANCELLED** — tidak ada di roadmap dan tidak akan dibuat:
 
 - Tidak ada versi real-time.
 - Tidak ada versi turn-based.
@@ -1803,5 +1821,5 @@ Jika di masa depan ada referensi Stickman Duel yang masuk (issue, branch, dokume
 
 ---
 
-**Status akhir dokumen:** Validasi desain selesai. Timer sekarang dijadwalkan penuh oleh server saat turn dibuat dan tidak bergantung pada polling; budget hosting sudah dihitung ulang dengan cap peluncuran 2 room; kamus Hunspell `id_ID` disetujui bersyarat dengan artefak lisensi wajib dan feasibility check 20/20 kata acceptance. Aturan timer/input (countdown hanya turn 1, `handoff_ms = 0`), nyawa (default 3), pemain pertama acak, dan kriteria prompt (`word_count >= 30` dan minimal 8 kata umum) telah diperbarui untuk Phase 9E-2 — lihat §4.9e. Implementasi 4.9a–4.9d dan remediasi 9E-2 ada di repo lokal dan tetap di balik feature flag `false`.
+**Status akhir dokumen:** Validasi desain selesai. Timer sekarang dijadwalkan penuh oleh server saat turn dibuat dan tidak bergantung pada polling; budget hosting sudah dihitung ulang dengan cap peluncuran 2 room; kamus Hunspell `id_ID` disetujui bersyarat dengan artefak lisensi wajib dan feasibility check 20/20 kata acceptance, dan kamus English ESDB (67,951 kata/200 prompt) aktif. Aturan timer/input (countdown hanya turn 1, `handoff_ms = 0`), nyawa (default 3), pemain pertama acak, kriteria prompt (`word_count >= 30` dan minimal 8 kata umum), serta `language` room telah diterapkan. Implementasi 4.9a-4.9d, remediasi 9E-2, R1/R2, dan sinkronisasi R3.1 ada di repo lokal (working tree); Bomb Party **PUBLIC** (`enabled => true`, `controlled_test.enabled => false`) dan row game `is_active = 1`. Verifikasi fresh-install R3.2 belum dijalankan.
 

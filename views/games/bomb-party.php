@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Helpers\BombPartyAccess;
 use App\Helpers\BombPartyConfig;
+use App\Helpers\BombPartyLanguage;
 
 /**
  * Bomb Party multiplayer lobby + arena (Phase 9E-2 redesign).
@@ -23,10 +24,7 @@ $backoffAfter = array_values((array) BombPartyConfig::get('poll.lobby_backoff_af
 $minPlayers = (int) BombPartyConfig::get('limits.min_players_to_start', 2);
 $maxPlayers = BombPartyAccess::maxPlayersPerRoom();
 $startingLives = BombPartyConfig::startingLives();
-$roomLanguages = [
-    'id' => 'Indonesian',
-    'en' => 'English',
-];
+$roomLanguages = BombPartyLanguage::labels();
 ?>
 
 <section class="bp-lobby-section" aria-labelledby="bp-title">
@@ -54,8 +52,9 @@ $roomLanguages = [
             <h1 id="bp-title" class="heading-display bp-hero__title">Bomb Party</h1>
             <p class="bp-hero__tagline">Susun kata, jangan sampai bom meledak.</p>
             <p class="text-sm text-muted bp-hero__sub">
-                Private rooms for 2–8 players. Everyone brings <?= e((string) $startingLives) ?> lives to the table:
-                type Indonesian words containing the prompt before the fuse runs out, and don't be the last one holding the bomb.
+                Public rooms for 2-8 players. Choose Indonesian or English when you create a room and lock it for the match.
+                Everyone brings <?= e((string) $startingLives) ?> lives to the table: type a word in the room's language
+                that contains the prompt before the fuse runs out, and don't be the last one holding the bomb.
             </p>
         </header>
 
@@ -70,8 +69,8 @@ $roomLanguages = [
                     </span>
                     <h2 class="heading-card">Play with Friends</h2>
                 </div>
-                <p class="text-sm text-muted">
-                    Create a private room and share the 6-digit code, or join with a code.
+                <p class="text-sm text-muted bp-entry__lead">
+                    Create a public room and share the 6-digit code, or join a public room from the list or with a code.
                 </p>
 
                 <div class="bp-identity-note alert alert--info" data-bp-identity-note <?= $hasIdentity ? 'hidden' : '' ?>>
@@ -79,13 +78,16 @@ $roomLanguages = [
                     <button type="button" class="btn btn--secondary btn--sm" data-bp-set-nickname>Set Nickname</button>
                 </div>
 
-                <div class="bp-create-options surface-card">
-                    <label class="form-label" for="bp-language-select">Game language</label>
+                <div class="bp-create-options">
+                    <label class="form-label" for="bp-language-select">Room language</label>
                     <select id="bp-language-select" class="select" data-bp-language-select>
                         <?php foreach ($roomLanguages as $code => $name): ?>
-                            <option value="<?= e($code) ?>" <?= $code === 'id' ? 'selected' : '' ?>><?= e($name) ?></option>
+                            <option value="<?= e($code) ?>" <?= $code === BombPartyLanguage::DEFAULT ? 'selected' : '' ?>><?= e($name) ?></option>
                         <?php endforeach; ?>
                     </select>
+                    <p class="form-hint bp-create-options__hint">
+                        Prompts and dictionary checks use this language for every match in the room.
+                    </p>
                 </div>
 
                 <button type="button" class="btn btn--primary btn--lg btn--block" data-bp-create>
@@ -120,7 +122,7 @@ $roomLanguages = [
                 </div>
                 <div class="bp-room-list__empty" data-bp-room-list-empty hidden>
                     <span class="badge badge--secondary">No active rooms</span>
-                    <p class="text-muted text-center">No active rooms available. Create a new room!</p>
+                    <p class="text-muted text-center">No public rooms are waiting right now. Create a new room and share its code!</p>
                 </div>
                 <ul class="bp-room-list__items" data-bp-room-list-items></ul>
             </div>
@@ -260,7 +262,7 @@ $roomLanguages = [
                                 <div class="bp-stage__prompt-wrap">
                                     <span class="bp-stage__prompt-label">Contains the letters</span>
                                     <p class="bp-arena__prompt bp-stage__prompt" data-bp-prompt>??</p>
-                                    <span class="bp-stage__prompt-hint" data-bp-prompt-hint>A real Indonesian word</span>
+                                    <span class="bp-stage__prompt-hint" data-bp-prompt-hint>A word in the room language</span>
                                 </div>
                             </div>
 
@@ -314,7 +316,7 @@ $roomLanguages = [
                                 >
                                 <button type="submit" class="btn btn--primary bp-answer__submit" data-bp-word-submit>Submit</button>
                             </div>
-                            <p class="form-hint bp-answer__hint">A real Indonesian word that contains the prompt letters.</p>
+                            <p class="form-hint bp-answer__hint">A real word in the room language that contains the prompt letters.</p>
                             <p class="bp-arena__feedback bp-answer__feedback" data-bp-word-feedback aria-live="polite"></p>
                         </form>
 
@@ -348,15 +350,18 @@ $roomLanguages = [
         </div>
 
         <div class="bp-rules surface-card">
-            <h2 class="heading-card">How a Match Works</h2>
+            <div class="bp-rules__head">
+                <span class="bp-rules__eyebrow">Quick Guide</span>
+                <h2 class="heading-card bp-rules__title">How a Match Works</h2>
+            </div>
             <ol class="bp-rules__list text-sm text-muted">
                 <li>Host starts the match when at least 2 players are in the room. Everyone starts with <?= e((string) $startingLives) ?> lives.</li>
                 <li>The first turn starts with a short Get Ready countdown. Every later turn opens for answers immediately.</li>
-                <li>Each turn shows a 2–3 letter prompt. Type an Indonesian word that contains it before the fuse burns out.</li>
-                <li>If the fuse burns out, that player loses a life. At zero lives they are out — the last player standing wins.</li>
+                <li>Each turn shows a 2-3 letter prompt. Type a word in the room's language (Indonesian or English) that contains it before the fuse burns out.</li>
+                <li>If the fuse burns out, that player loses a life. At zero lives they are out - the last player standing wins.</li>
                 <li>The first player is chosen at random by the server for every match and rematch.</li>
             </ol>
-            <p class="text-caption">
+            <p class="bp-rules__note text-caption">
                 Reconnect note: your room access follows this browser's guest cookie. Clearing cookies
                 or switching browsers means you cannot return as the same player.
             </p>

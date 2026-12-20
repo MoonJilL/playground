@@ -390,7 +390,7 @@ CREATE TABLE `bp_dictionary` (
     `word_len` TINYINT UNSIGNED NOT NULL,
     `is_common` TINYINT(1) NOT NULL DEFAULT 0,
     `language` VARCHAR(10) NOT NULL DEFAULT 'id',
-    PRIMARY KEY (`word`),
+    PRIMARY KEY (`word`, `language`),
     KEY `idx_bp_dictionary_len` (`word_len`),
     KEY `idx_bp_dictionary_language_word` (`language`, `word`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -401,7 +401,7 @@ CREATE TABLE `bp_prompts` (
     `is_active` TINYINT(1) NOT NULL DEFAULT 1,
     `language` VARCHAR(10) NOT NULL DEFAULT 'id',
     `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-    PRIMARY KEY (`prompt`),
+    PRIMARY KEY (`prompt`, `language`),
     KEY `idx_bp_prompts_active_count` (`is_active`, `word_count`),
     KEY `idx_bp_prompts_language_active_count` (`language`, `is_active`, `word_count`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -58,8 +58,10 @@ class BombPartyDictionary
      *
      * @param string $language Language tag ('id', 'en'). Defaults to 'id'.
      */
-    public function exists(string $word, string $language = 'id'): bool
+    public function exists(string $word, string $language = BombPartyLanguage::DEFAULT): bool
     {
+        $language = BombPartyLanguage::assertValid($language);
+
         $stmt = $this->pdo->prepare('SELECT 1 FROM bp_dictionary WHERE word = ? AND language = ? LIMIT 1');
         $stmt->execute([$word, $language]);
 
@@ -78,14 +80,21 @@ class BombPartyDictionary
     }
 
     /**
-     * Fetch one prompt row.
+     * Fetch one prompt row for the requested room language.
+     *
+     * Invalid language tags are rejected before the query; missing prompts
+     * still return null for supported languages.
      *
      * @return array{prompt: string, word_count: int, is_active: int}|null
      */
-    public function getPrompt(string $prompt): ?array
+    public function getPrompt(string $prompt, string $language = BombPartyLanguage::DEFAULT): ?array
     {
-        $stmt = $this->pdo->prepare('SELECT prompt, word_count, is_active FROM bp_prompts WHERE prompt = ? LIMIT 1');
-        $stmt->execute([$prompt]);
+        $language = BombPartyLanguage::assertValid($language);
+
+        $stmt = $this->pdo->prepare(
+            'SELECT prompt, word_count, is_active FROM bp_prompts WHERE prompt = ? AND language = ? LIMIT 1'
+        );
+        $stmt->execute([$prompt, $language]);
 
         $row = $stmt->fetch();
         if (!is_array($row)) {
@@ -100,13 +109,17 @@ class BombPartyDictionary
     }
 
     /**
-     * Count active prompts that meet the minimum answer count.
+     * Count active prompts for the requested language that meet the minimum
+     * answer count. Never mixes languages in the total.
      */
-    public function countActivePrompts(): int
+    public function countActivePrompts(string $language = BombPartyLanguage::DEFAULT): int
     {
+        $language = BombPartyLanguage::assertValid($language);
         $min = (int) BombPartyConfig::get('lexicon.min_prompt_word_count', 20);
-        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM bp_prompts WHERE is_active = 1 AND word_count >= ?');
-        $stmt->execute([$min]);
+        $stmt = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM bp_prompts WHERE is_active = 1 AND word_count >= ? AND language = ?'
+        );
+        $stmt->execute([$min, $language]);
 
         return (int) $stmt->fetchColumn();
     }
@@ -129,8 +142,10 @@ class BombPartyDictionary
      * @param int|null $matchId
      * @return array{valid: bool, code: string}
      */
-    public function validateAnswer(string $word, string $prompt, string $language = 'id', ?int $matchId = null): array
+    public function validateAnswer(string $word, string $prompt, string $language = BombPartyLanguage::DEFAULT, ?int $matchId = null): array
     {
+        $language = BombPartyLanguage::assertValid($language);
+
         if (!self::isValidFormat($word)) {
             return ['valid' => false, 'code' => self::ERROR_INVALID_FORMAT];
         }

@@ -7,6 +7,7 @@ namespace App\Controllers\Api;
 use App\Controllers\BaseController;
 use App\Helpers\BombPartyAccess;
 use App\Helpers\BombPartyConfig;
+use App\Helpers\BombPartyLanguage;
 use App\Helpers\PlayerIdentity;
 use App\Helpers\RateLimiter;
 use App\Models\BombPartyMatchModel;
@@ -57,12 +58,17 @@ class BombPartyApiController extends BaseController
             $maxPlayers = $raw;
         }
 
-        $language = 'id';
+        $language = BombPartyLanguage::DEFAULT;
         if (array_key_exists('language', $payload)) {
-            $rawLang = (string) $payload['language'];
-            if ($rawLang === 'id' || $rawLang === 'en') {
-                $language = $rawLang;
+            $rawLang = $payload['language'];
+            if (!BombPartyLanguage::isValid($rawLang)) {
+                $this->fail(
+                    'INVALID_LANGUAGE',
+                    'language must be "id" (Indonesian) or "en" (English).',
+                    422
+                );
             }
+            $language = $rawLang;
         }
 
         $playerId = (int) $player['id'];
@@ -964,7 +970,7 @@ class BombPartyApiController extends BaseController
             'status' => (string) ($room['status'] ?? ''),
             'host_player_id' => (int) ($room['host_player_id'] ?? 0),
             'max_players' => (int) ($room['max_players'] ?? 0),
-            'language' => (string) ($room['language'] ?? 'id'),
+            'language' => BombPartyLanguage::assertValid((string) ($room['language'] ?? BombPartyLanguage::DEFAULT)),
         ];
     }
 

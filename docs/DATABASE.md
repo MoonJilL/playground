@@ -1,9 +1,9 @@
 # PLAYGROUND
 ## Database Design Documentation
 
-**Database name:** `playground_db`  
-**DBMS:** MySQL / MariaDB  
-**Character set:** `utf8mb4`  
+**Database name:** `playground_db`
+**DBMS:** MySQL / MariaDB
+**Character set:** `utf8mb4`
 **Engine:** InnoDB
 
 ## 1. Purpose
@@ -33,14 +33,14 @@ Database terdiri dari sembilan tabel platform dan sembilan tabel Bomb Party (`bp
 | `admins` | Menyimpan akun administrator |
 | `admin_sessions` | Menyimpan sesi autentikasi admin |
 | `admin_audit_logs` | Mencatat log audit operasi sensitif admin |
-| `bp_rooms` | Room multiplayer Bomb Party (kode 6 digit) |
+| `bp_rooms` | Room multiplayer Bomb Party (kode 6 digit, bahasa room `language`) |
 | `bp_room_players` | Membership room: pemain/spectator dan status |
 | `bp_matches` | Satu pertandingan Bomb Party per room |
 | `bp_match_players` | Status, placement, dan statistik per pemain per match |
 | `bp_turns` | Riwayat dan turn aktif dengan jadwal bom server-side |
 | `bp_words` | Kata valid yang sudah dipakai dalam match |
-| `bp_dictionary` | Kamus bahasa Indonesia ternormalisasi (read-only saat runtime) |
-| `bp_prompts` | Prompt 2–3 huruf dan jumlah jawaban valid |
+| `bp_dictionary` | Kamus Indonesian/English ternormalisasi per `language` (read-only saat runtime) |
+| `bp_prompts` | Prompt 2–3 huruf per `language` dan jumlah jawaban valid |
 | `bp_player_stats` | Agregat all-time pemain Bomb Party |
 
 ## 3. Table Specifications
@@ -250,26 +250,27 @@ Rules:
 
 ### 3.10 Bomb Party tables (`bp_*`)
 
-Fondasi multiplayer Phase 4.9a. Detail kolom, aturan, dan query ada di `docs/BOMB_PARTY_ARCHITECTURE.md` §5. Semua tabel InnoDB/utf8mb4, waktu `DATETIME(3)` UTC, dan additive terhadap tabel platform.
+Implementasi multiplayer Phase 4.9a–4.9d + remediasi Phase 9E-2 + R1/R2 (PUBLIC, bilingual). Detail kolom, aturan, dan query ada di `docs/BOMB_PARTY_ARCHITECTURE.md` §5. Semua tabel InnoDB/utf8mb4, waktu `DATETIME(3)` UTC, dan additive terhadap tabel platform.
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `bp_rooms` | `code` CHAR(6) unique, `host_player_id` FK, `status`, `rematch_expires_at`, `state_version`, `expires_at` | Room 6 digit; `active_match_id` adalah referensi logis tanpa FK; `rematch_expires_at` (Phase 4.9d) NULL tanpa permintaan rematch |
+| `bp_rooms` | `code` CHAR(6) unique, `host_player_id` FK, `status`, `language` (default `id`), `rematch_expires_at`, `state_version`, `expires_at` | Room 6 digit; `active_match_id` adalah referensi logis tanpa FK; `language` menyimpan `id`/`en`; `rematch_expires_at` (Phase 4.9d) NULL tanpa permintaan rematch |
 | `bp_room_players` | unique `(room_id, player_id)`, unique `(room_id, seat_no)`, `role`, `status`, `ready` | Seat 0–7; spectator `seat_no = NULL`; `ready` untuk lobby |
 | `bp_matches` | `room_id` FK, `status`, `current_turn_id` (logis), `current_player_id`, `winner_player_id`, `settings_json`, `expires_at` | Batas absolut match 15 menit |
 | `bp_match_players` | unique `(match_id, player_id)`, unique `(match_id, seat_no)`, `placement`, `eliminated_reason`, `lives_remaining` | Sumber hasil/placement dan sisa nyawa (default 3; timeout -1; eliminasi saat 0) |
 | `bp_turns` | unique `(match_id, turn_no)`, `status`, `created_at`, `ready_at`, `fuse_ms`, `bomb_deadline_at`, `hard_deadline_at`, `resolution` | Jadwal diisi saat INSERT; tidak pernah di-update |
 | `bp_words` | unique `(match_id, word)`, unique `(turn_id, player_id)`, unique `(player_id, client_action_id)` | Satu kata valid per turn/pemain; idempotensi retry |
-| `bp_dictionary` | `word` PK, `word_len`, `is_common` | Hanya `^[a-z]{3,32}$`; diisi seed, read-only runtime |
-| `bp_prompts` | `prompt` PK, `word_count`, `is_active` | Aktif jika `word_count >= 30` dan minimal 8 kata umum (`bp_dictionary.is_common = 1`); dievaluasi oleh `tools/evaluate-bomb-party-prompts.php` |
+| `bp_dictionary` | PK `(word, language)`, `word_len`, `is_common`, `language` | Hanya `^[a-z]{3,32}$`; Indonesian 134,025 kata (`id`), English 67,951 kata (`en`); diisi seed, read-only runtime |
+| `bp_prompts` | PK `(prompt, language)`, `word_count`, `is_active`, `language` | Aktif jika `word_count >= 30` dan minimal 8 kata umum (`bp_dictionary.is_common = 1`); Indonesian 18,252 prompt (2,239 aktif), English 200 prompt (200 aktif); dievaluasi oleh `tools/evaluate-bomb-party-prompts.php` |
 | `bp_player_stats` | `player_id` PK FK, `matches_played`, `wins`, `eliminations`, `words_valid`, `best_placement` | Tidak ikut dihapus saat room dibersihkan |
 
 Rules:
 - Tabel `bp_*` tidak mengubah `players`, `games`, `scores`, atau `score_submissions`; Bomb Party tidak memakai `play_nonce`.
-- Migration additive per fase: `2026-12-15_phase-4.9a_bomb_party_foundation.sql` (tabel), `2026-12-15_phase-4.9b_bomb_party_lobby.sql` (`bp_room_players.ready`), `2026-12-17_phase-4.9d_bomb_party_rematch.sql` (`bp_rooms.rematch_expires_at`), `2026-12-19_phase-9e-2_bomb_party_lives.sql` (`bp_match_players.lives_remaining` TINYINT UNSIGNED NOT NULL DEFAULT 3). Semuanya idempotent dan tidak mengubah tabel platform.
+- Inventaris lengkap migration additive (9 file): `2026-12-11_phase-4.8_game_reviews.sql` (tabel `game_reviews`), `2026-12-11_phase-5.1_score_submissions.sql` (tabel `score_submissions`), `2026-12-15_phase-4.9a_bomb_party_foundation.sql` (9 tabel `bp_*`), `2026-12-15_phase-4.9b_bomb_party_lobby.sql` (`bp_room_players.ready`), `2026-12-17_phase-4.9d_bomb_party_rematch.sql` (`bp_rooms.rematch_expires_at`), `2026-12-19_phase-9e-2_bomb_party_lives.sql` (`bp_match_players.lives_remaining` TINYINT UNSIGNED NOT NULL DEFAULT 3), `2026-12-20_phase-bomb-party-language.sql` (`language` pada `bp_rooms`, `bp_dictionary`, `bp_prompts` + index), `2026-12-20_phase-bomb-party-dictionary-pk.sql` (PK komposit `(word, language)`), `2026-12-20_phase-bomb-party-prompts-pk.sql` (PK komposit `(prompt, language)`). Semuanya idempotent dan tidak mengubah tabel platform.
+- Urutan wajib pada database existing: `language` harus dijalankan **sebelum** `dictionary-pk` dan `prompts-pk` karena kedua migration PK menambahkan kolom `language` ke primary key. `schema.sql` fresh-install sudah memuat semua kolom, PK komposit, dan index tersebut.
 - `bp_rooms.active_match_id`, `bp_matches.current_turn_id`, dan `bp_matches.current_player_id` sengaja tidak memakai FK melingkar (kecuali `current_player_id` ke `players`).
 - Data room/turn bersifat ephemeral dan dibersihkan lazy tanpa cron; `bp_player_stats` dipertahankan.
-- Kamus dan prompt diisi dari `database/seeds/bomb-party/` (hasil `tools/build-bomb-party-lexicon.php`), bukan dari `seed.sql`.
+- Kamus dan prompt diisi dari `database/seeds/bomb-party/` (5 file SQL + `manifest.json`), bukan dari `seed.sql`. `seed.sql` hanya mengaktifkan/menampilkan row game `bomb-party` (`is_active = 1`, `is_featured = 1`, `sort_order = 7`).
 
 ## 4. Entity Relationships
 
@@ -373,8 +374,8 @@ Index disiapkan sesuai `database/schema.sql` untuk query yang sering dipakai:
   - `bp_words`: unique `(match_id, word)`, `(turn_id, player_id)`, `(player_id, client_action_id)`; `(match_id, created_at)`.
   - `bp_match_players`: unique `(match_id, player_id)` dan `(match_id, seat_no)`; `(match_id, placement)`; `(player_id, match_id)`.
   - `bp_player_stats`: PK `player_id`; `(wins, words_valid)` untuk leaderboard.
-  - `bp_dictionary`: PK `word`; `word_len`.
-  - `bp_prompts`: PK `prompt`; `(is_active, word_count)`.
+  - `bp_dictionary`: PK `(word, language)`; `word_len`; `(language, word)` untuk lookup per bahasa.
+  - `bp_prompts`: PK `(prompt, language)`; `(is_active, word_count)`; `(language, is_active, word_count)`. Index `(language, word)`/`(language, is_active, word_count)` ditambahkan migrasi `2026-12-20_phase-bomb-party-language.sql`.
 
 Jangan menambahkan index tanpa kebutuhan query yang jelas. Index mempercepat pencarian tertentu, tetapi menambah biaya saat insert/update.
 
@@ -518,10 +519,27 @@ Jangan menerima `player_id` sebagai satu-satunya bukti identitas. Gunakan token 
 2. Buka phpMyAdmin.
 3. Buat database bernama `playground_db` dengan charset `utf8mb4`.
 4. Pilih database tersebut.
-5. Import `database/schema.sql`.
-6. Import `database/seed.sql` untuk data kategori dan game awal.
-7. Periksa apakah tabel platform dan tabel `bp_*` sudah terbentuk. Untuk database yang sudah berjalan, terapkan migrasi di `database/migrations/` secara berurutan sebagai ganti import ulang schema. Phase 4.8 menambahkan `2026-12-11_phase-4.8_game_reviews.sql`; Phase 5.1 menambahkan `2026-12-11_phase-5.1_score_submissions.sql`; Phase 4.9a menambahkan `2026-12-15_phase-4.9a_bomb_party_foundation.sql` (9 tabel `bp_*` additive, aman dijalankan ulang); Phase 4.9b menambahkan `2026-12-15_phase-4.9b_bomb_party_lobby.sql` (kolom `ready`, idempotent); Phase 4.9d menambahkan `2026-12-17_phase-4.9d_bomb_party_rematch.sql` (kolom `rematch_expires_at`, idempotent); Phase 9E-2 menambahkan `2026-12-19_phase-9e-2_bomb_party_lives.sql` (kolom `lives_remaining` default 3, idempotent). Tidak ada data existing yang perlu dihapus atau diubah.
-8. Bomb Party membutuhkan seed kamus dan prompt terpisah: `php tools/build-bomb-party-lexicon.php --load` (menulis chunk SQL ke `database/seeds/bomb-party/` lalu memuatnya secara idempotent). Data pack Hunspell dan lisensinya ada di `database/data/bomb-party/hunspell-id/`. Feature flag `bomb_party.enabled` tetap `false` sampai QA dan pengukuran hosting selesai.
+5. **Fresh install (database kosong):** import `database/schema.sql` (18 tabel, sudah termasuk PK komposit dan kolom `language`), lalu `database/seed.sql` (6 kategori + 7 game; `bomb-party` `is_active = 1`, `is_featured = 1`, `sort_order = 7`), lalu impor 5 file SQL Bomb Party dari `database/seeds/bomb-party/`:
+   - `dictionary/bomb_party_dictionary_001.sql` (90,000 kata `id`)
+   - `dictionary/bomb_party_dictionary_002.sql` (44,025 kata `id`)
+   - `dictionary/bomb_party_dictionary_en_001.sql` (67,951 kata `en`)
+   - `prompts/bomb_party_prompts_001.sql` (18,252 prompt `id`; 2,239 aktif)
+   - `prompts/bomb_party_prompts_en_001.sql` (200 prompt `en`; 200 aktif)
+   `manifest.json` adalah inventaris 6 file paket seed (bukan file SQL). File seed Indonesian memakai `ON DUPLICATE KEY UPDATE` (aman di-refresh); file seed English memakai `INSERT INTO` biasa sehingga hanya diimpor sekali saat data `en` belum ada.
+6. **Database existing (sudah berisi data):** jangan pernah mengimpor ulang `schema.sql` karena bersifat destruktif. Backup dulu, lalu terapkan 9 migration di `database/migrations/` secara berurutan:
+   1. `2026-12-11_phase-4.8_game_reviews.sql`
+   2. `2026-12-11_phase-5.1_score_submissions.sql`
+   3. `2026-12-15_phase-4.9a_bomb_party_foundation.sql`
+   4. `2026-12-15_phase-4.9b_bomb_party_lobby.sql`
+   5. `2026-12-17_phase-4.9d_bomb_party_rematch.sql`
+   6. `2026-12-19_phase-9e-2_bomb_party_lives.sql`
+   7. `2026-12-20_phase-bomb-party-language.sql`
+   8. `2026-12-20_phase-bomb-party-dictionary-pk.sql`
+   9. `2026-12-20_phase-bomb-party-prompts-pk.sql`
+
+   Migration `language` wajib dijalankan sebelum dua migration PK komposit. Setelah migration, impor 5 file SQL seed Bomb Party; file Indonesian (`dictionary_001`, `dictionary_002`, `prompts_001`) memakai `ON DUPLICATE KEY UPDATE` sehingga dapat diulang/di-refresh, sedangkan file English (`dictionary_en_001`, `prompts_en_001`) memakai `INSERT INTO` biasa sehingga hanya diimpor satu kali saat data `en` belum ada. Jangan menjalankan `seed.sql` pada database yang sudah berisi `slug` yang sama.
+7. Verifikasi hasil: 18 tabel, 6 kategori, 7 game (`bomb-party` aktif/featured/sort 7), `admins = 0`, `bp_dictionary` = 201,976 (134,025 `id` + 67,951 `en`), `bp_prompts` = 18,452 (2,239 aktif `id` + 200 aktif `en`), PK komposit dan kolom `language`/`ready`/`rematch_expires_at`/`lives_remaining` ada.
+8. Bomb Party dipublikasikan lewat `config/bomb_party.php` (`enabled => true`, `controlled_test.enabled => false`); tidak ada allowlist. Data pack dan lisensi: `database/data/bomb-party/hunspell-id/` (LGPL-3.0-only) dan `database/data/bomb-party/en/esdb/COPYING` (ESDB/MIT-like). Builder `tools/build-bomb-party-lexicon.php`, `tools/build-english-dictionary.php`, dan `tools/build-english-prompts.php` hanya untuk regenerasi seed, bukan runtime.
 
 Jangan memasukkan password admin default ke `seed.sql`. Akun admin pertama dibuat menggunakan mekanisme setup token sekali pakai dengan `password_hash()` dan diverifikasi menggunakan `password_verify()`.
 

@@ -1,9 +1,9 @@
 # PLAYGROUND
 ## Game Development Architecture & Integration Guide
 
-**Version:** 1.0  
-**Phase:** Phase 4 — Game Development Standard  
-**Stack:** PHP 7.4+ Native, MySQL (PDO), HTML5/CSS3, JS ES6+, GSAP 3.12.5, Phaser 3.80.1  
+**Version:** 1.0
+**Phase:** Phase 4 — Game Development Standard
+**Stack:** PHP 7.4+ Native, MySQL (PDO), HTML5/CSS3, JS ES6+, GSAP 3.12.5, Phaser 3.80.1
 **Target Hosting:** InfinityFree (Apache + PHP + MySQL)
 
 ---
@@ -32,20 +32,20 @@ Seluruh game wajib mematuhi spesifikasi produk dan UI pada:
 
 **Status implementasi:** Snake Reloaded (Phase 4.1), Dungeon Escape (Phase 4.2), Pixel Jumper (Phase 4.3), Gem Match (Phase 4.4), Space Defender (Phase 4.5), dan Brain Battle (Phase 4.6) sudah playable.
 
-### Bomb Party Multiplayer (Phase 4.9a–4.9d + Phase 9E-2 Remediation — Implemented, Gated)
+### Bomb Party Multiplayer (Phase 4.9a–4.9d + Phase 9E-2 Remediation + R1/R2 — Implemented, Public, Bilingual)
 
 Bomb Party bukan game single-player ketujuh dan **tidak** memakai Play Shell/Game Bridge score flow. Bomb Party adalah modul multiplayer turn-based dengan:
 
-- Private room 6 digit, 2–8 pemain; pemain dengan nyawa 0 tereliminasi dan tetap di room sebagai penonton.
+- Room 6 digit yang dapat dibuat atau di-join tamu dengan identitas guest valid (tanpa allowlist), termasuk dari daftar room waiting publik; 2–8 pemain per room dan pilihan bahasa room Indonesian (`id`) atau English (`en`); pemain dengan nyawa 0 tereliminasi dan tetap di room sebagai penonton.
 - Setiap pemain mulai dengan 3 nyawa; timeout mengurangi 1 nyawa dan eliminasi baru terjadi saat nyawa mencapai 0. Rematch mereset nyawa ke 3.
 - Pemain pertama dipilih acak oleh server (`random_int`) tiap match/rematch dan disimpan di turn 1 (`first_player_id`).
-- State turn/timer/nyawa/kata di MySQL; validasi kata di server. Prompt aktif memenuhi `word_count >= 30` dan minimal 8 kata umum.
+- State turn/timer/nyawa/kata di MySQL; validasi kata di server terhadap kamus bahasa room. Prompt aktif memenuhi `word_count >= 30` dan minimal 8 kata umum (`bp_dictionary.is_common = 1`) per bahasa; kamus Indonesian 134,025 kata / 18,252 prompt (2,239 aktif), English 67,951 kata / 200 prompt (200 aktif).
 - Dedicated view `views/games/bomb-party.php` dan API `/api/bomb-party/*`.
 - Polling rendah frekuensi (bukan WebSocket/SSE/long polling) dengan budget hosting: aktif 2 detik, menunggu 4 detik, lobby 4 detik (backoff 8/15 detik), spectator 12 detik.
 - Turn 1 diawali countdown 5 detik (`ready_at = created_at + countdown_ms`, input terkunci dan aktif otomatis setelah `ready_at`); turn 2+ memakai `handoff_ms = 0` sehingga `ready_at = created_at` dan langsung fase menjawab; fuse 15–28 detik, grace 500 ms. Polling tidak boleh memulai atau memperpanjang bom.
 - Tidak menulis ke `scores` atau memakai `play_nonce` pada Phase 4.9a.
 
-Arsitektur lengkap, schema, API, aturan turn, dan checklist ada di `docs/BOMB_PARTY_ARCHITECTURE.md`. Desain telah divalidasi; implementasi 4.9a mengikuti kondisi kamus/lisensi §11.3 dan budget polling §8.3 di dokumen tersebut.
+Arsitektur lengkap, schema, API, aturan turn, dan checklist ada di `docs/BOMB_PARTY_ARCHITECTURE.md`. Desain telah divalidasi dan implementasi 4.9a–4.9d, remediasi 9E-2, serta R1/R2 sudah berjalan; status publik mengikuti `config/bomb_party.php` (`enabled => true`, `controlled_test.enabled => false`) dan row `bomb-party` `is_active = 1`, `is_featured = 1`, `sort_order = 7`.
 
 ### Catatan Integrasi Phaser & DOM Game pada Play Shell (Phase 4.2–4.6)
 
@@ -445,17 +445,17 @@ Setiap implementasi game di Phase 4 wajib lulus seluruh poin berikut:
 - [ ] Regresi halaman Phase 3 (`/`, `/games`, `/games/{slug}`, `/categories`, `/leaderboard`, `/profile`, `/history`, `/admin`) tetap normal.
 - [ ] Database dibersihkan kembali dari data uji QA setelah pengujian selesai.
 
-### E. Bomb Party (Phase 4.9a–4.9d + Phase 9E-2 — Implemented, Gated)
+### E. Bomb Party (Phase 4.9a-4.9d + Phase 9E-2 + R1/R2 - Implemented, Public, Bilingual)
 - [ ] Create/join room 6 digit; 2–8 pemain; room penuh menjadi spectator eksternal; pemain tereliminasi tidak memakai slot spectator.
 - [ ] Host start; turn pertama memakai `ready_at = created_at + countdown_ms` (countdown 5 detik, submit sebelum `ready_at` ditolak `TURN_NOT_STARTED`); turn 2+ memakai `handoff_ms = 0` sehingga `ready_at = created_at`; tidak ada aktivasi turn oleh poll.
 - [ ] Pemain pertama dipilih acak oleh server tiap match/rematch dan tersimpan di turn 1.
 - [ ] Setiap pemain mulai dengan 3 nyawa; timeout mengurangi 1 nyawa tanpa eliminasi; eliminasi hanya saat nyawa 0; rematch mereset nyawa ke 3.
-- [ ] Kata valid/invalid, prompt containment, kamus, duplikat, dan idempotency.
+- [ ] Kata valid/invalid, prompt containment, kamus sesuai bahasa room, duplikat, dan idempotency.
 - [ ] Timeout mengurangi nyawa tepat sekali (tanpa pengurangan ganda); `eliminated_at = bomb_deadline_at` saat nyawa 0; turn berikutnya dimulai pada `now`, bukan retroaktif; winner benar.
 - [ ] Pemain yang berhenti poll/menutup tab kehilangan 1 nyawa saat peserta lain poll setelah `hard_deadline_at` dan tereliminasi saat nyawanya habis.
 - [ ] Dua submit bersamaan hanya menghasilkan satu kata; leave saat giliran tidak membuat match macet.
 - [ ] Match melewati `expires_at` menjadi `abandoned` tanpa winner/stat dan tidak menyisakan turn `active`.
 - [ ] Rate limit, CSRF, guest identity, dan host-only actions.
 - [ ] Polling berhenti saat hidden/finished; budget hits sesuai (4 pemain 6 menit ≈ 620 hits; lobby idle 30 menit ≈ 650).
-- [ ] Kamus: acceptance list kata turunan lulus; `NOTICE.md`/`CHANGES.md`/`COPYING` ada; chunk seed ≤ 2 MB; prompt aktif memenuhi `word_count >= 30` dan minimal 8 kata umum (evaluator read-only `tools/evaluate-bomb-party-prompts.php --strict --sample=6`).
+- [ ] Kamus bilingual: acceptance list kata turunan Indonesian lulus; `NOTICE.md`/`CHANGES.md`/`COPYING` Hunspell dan `COPYING` ESDB ada; chunk seed ≤ 2 MB; seed Indonesian 134,025 kata / 18,252 prompt (2,239 aktif) dan English 67,951 kata / 200 prompt (200 aktif); prompt aktif memenuhi `word_count >= 30` dan minimal 8 kata umum per bahasa (evaluator read-only `tools/evaluate-bomb-party-prompts.php --strict --sample=6`); validasi kata mengikuti `language` room.
 - [ ] Regresi `docs/BOMB_PARTY_ARCHITECTURE.md` Bagian 13 lulus.

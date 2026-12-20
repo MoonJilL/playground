@@ -471,11 +471,11 @@ export function createLobbyView(root) {
                     `${room.player_count} / ${room.max_players}`,
                     'bp-room-card__value--players'
                 ));
-                info.appendChild(buildFact(
-                    'Language',
-                    room.language === 'en' ? 'English' : 'Indonesian'
-                ));
-                info.appendChild(buildFact('Status', 'Not started yet'));
+                const languageName = room.language === 'en'
+                    ? 'English'
+                    : (room.language === 'id' ? 'Indonesian' : 'Unknown');
+                info.appendChild(buildFact('Language', languageName));
+                info.appendChild(buildFact('Status', 'Waiting'));
 
                 const actions = document.createElement('div');
                 actions.className = 'bp-room-card__actions';
