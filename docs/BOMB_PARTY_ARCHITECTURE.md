@@ -193,7 +193,7 @@ return [
 - Room code: 6 digit numerik, `100000`–`999999`, unik di antara room yang tersimpan. Generate dengan `random_int()`, retry jika bentrok.
 - Kapasitas: 2–8 pemain aktif. Pemain ke-9 dan seterusnya dapat menjadi spectator eksternal (maksimum 8) atau ditolak. Pemain yang tereliminasi tetap anggota room dengan `role = 'player'` dan `status = 'eliminated'`, sehingga tidak memakai slot spectator eksternal.
 - Satu pemain hanya boleh berada di satu room aktif. Jika sudah di room lain, minta leave terlebih dahulu.
-- Room publik: daftar room `waiting` dapat dilihat tamu dengan guest identity (polling daftar 20 detik), tetapi tidak ada matchmaking otomatis/ranked; pemain tetap harus join eksplisit.
+- Room publik: daftar room `waiting` dapat dilihat tamu dengan guest identity (polling daftar tiap 8 detik, refresh manual, dan refresh saat tab kembali aktif/focus/pageshow), tetapi tidak ada matchmaking otomatis/ranked; pemain tetap harus join eksplisit. Rate limit daftar 60 request/menit per pemain (bucket player + hash IP) agar pengguna mobile di belakang NAT operator tidak saling memblokir.
 - Host adalah pemain pertama yang membuat room. Host dapat start, close, dan (opsional) kick pemain di lobby.
 - Jika host keluar saat lobby, host berpindah ke pemain aktif yang paling awal bergabung. Jika tidak ada pemain, room menjadi `abandoned`.
 - Pemain yang keluar saat match berlangsung dianggap forfeit dan tereliminasi. Menutup tab tidak otomatis forfeit; pemain kehilangan 1 nyawa setiap kali gilirannya timeout dan tereliminasi saat nyawanya habis.
@@ -655,6 +655,7 @@ bp_matches.current_turn_id ···> bp_turns.id (logical, no FK)
 - Base path: `/api/bomb-party`.
 - Semua response memakai JSON (`Content-Type: application/json; charset=utf-8`).
 - Semua response state memakai `Cache-Control: no-store`.
+- InfinityFree menambahkan `Cache-Control: public, max-age=2592000` pada file statis. Helper `asset()` menambahkan `?v=<filemtime>`, dan `game.js` memuat module saudara dengan `?v=<max mtime module Bomb Party>` supaya update langsung sampai ke browser mobile yang menyimpan cache lama.
 - Mutasi memakai `POST` + CSRF (`X-CSRF-Token` header atau `_token` di body).
 - `GET` hanya untuk state read-only.
 - Identitas pemain selalu diambil dari cookie `pg_guest_token` yang diverifikasi `PlayerIdentity::current()`. `player_id` dari body tidak dipercaya.

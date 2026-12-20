@@ -192,9 +192,10 @@ class BombPartyApiController extends BaseController
         $this->requireAvailable();
         $player = $this->requireAccess();
 
+        $playerId = (int) ($player['id'] ?? 0);
         $this->rateLimit(
-            'bp_list_' . sha1($this->clientIp()),
-            (int) BombPartyConfig::get('rate_limits.list_per_minute', 30),
+            'bp_list_' . $playerId . '_' . sha1($this->clientIp()),
+            (int) BombPartyConfig::get('rate_limits.list_per_minute', 60),
             60
         );
 

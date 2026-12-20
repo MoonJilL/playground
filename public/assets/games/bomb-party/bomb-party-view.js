@@ -5,8 +5,6 @@
  * hearts and bomb artwork are built from local DOM/SVG elements only.
  */
 
-import { BombPartySound } from './bomb-party-sound.js';
-
 const SEAT_COLORS = [
     '#FF6B35',
     '#38CFA3',
@@ -519,7 +517,8 @@ export function createLobbyView(root) {
  * every state/unchanged response. Phase changes are scheduled locally from the
  * cached state, so no refresh or extra request is required at `ready_at`.
  */
-export function createArenaView(root) {
+export function createArenaView(root, soundFx = window.BombPartySound) {
+    const BombPartySound = soundFx || {};
     const el = {
         arena: qs(root, '[data-bp-arena]'),
         arenaCode: qs(root, '[data-bp-arena-code]'),
@@ -717,16 +716,16 @@ export function createArenaView(root) {
 
         // Sound effects
         if (kind === 'go') {
-            BombPartySound.countdownGo();
+            BombPartySound?.countdownGo();
         } else if (kind === 'boom') {
             // The timeout explosion already fired on the local fuse expiry;
             // avoid doubling it when the server confirms elimination a poll later.
             if (Date.now() - lastExplosionAt > 2500) {
                 lastExplosionAt = Date.now();
-                BombPartySound.bombExplode();
+                BombPartySound?.bombExplode();
             }
         } else if (kind === 'life') {
-            BombPartySound.lifeLost();
+            BombPartySound?.lifeLost();
         }
     };
 
@@ -1067,11 +1066,11 @@ export function createArenaView(root) {
             showFx('go', 'GO!', `Type a word containing “${match.prompt || '??'}”`);
             pulse(el.stage, 'is-turn-enter');
             announce(`Go! ${isCurrent ? 'Your turn' : `${currentName}'s turn`}. Contains ${match.prompt || 'the prompt'}.`);
-            BombPartySound.turnStart();
+            BombPartySound?.turnStart();
         } else if (context?.turnChanged && phase === 'answering') {
             pulse(el.stage, 'is-turn-enter');
             announce(`Turn ${match.turn_no}: ${isCurrent ? 'your turn' : `${currentName}'s turn`}. Contains ${match.prompt || 'the prompt'}.`);
-            BombPartySound.turnStart();
+            BombPartySound?.turnStart();
         } else if (context?.turnChanged && phase === 'countdown') {
             pulse(el.stage, 'is-turn-enter');
             announce(`Turn ${match.turn_no}: ${isCurrent ? 'you start' : `${currentName} starts`} first. Get ready for the prompt ${match.prompt || ''}.`);
@@ -1105,7 +1104,7 @@ export function createArenaView(root) {
             if (el.countdownNum.textContent !== secs) {
                 el.countdownNum.textContent = secs;
                 // Countdown tick sound
-                BombPartySound.countdownTick();
+                BombPartySound?.countdownTick();
             }
         }
 
@@ -1124,13 +1123,13 @@ export function createArenaView(root) {
                 const second = Math.max(1, Math.ceil(remaining / 1000));
                 if (lastWarningSecond !== second) {
                     lastWarningSecond = second;
-                    BombPartySound.fuseTick(remaining <= 2000);
+                    BombPartySound?.fuseTick(remaining <= 2000);
                 }
             }
         } else if (phase === 'expired' && explodedTurnKey !== turnKey) {
             explodedTurnKey = turnKey;
             lastExplosionAt = Date.now();
-            BombPartySound.bombExplode();
+            BombPartySound?.bombExplode();
         }
 
         if (el.stage) {
@@ -1434,7 +1433,7 @@ export function createArenaView(root) {
                     el.resultEyebrow.textContent = 'Victory!';
                 }
                 el.resultSub.textContent = 'Last player standing. The fuse never got you.';
-                BombPartySound.matchWin();
+                BombPartySound?.matchWin();
             } else {
                 el.resultTitle.textContent = `${winner.nickname} wins!`;
                 if (el.resultEyebrow) {
@@ -1443,7 +1442,7 @@ export function createArenaView(root) {
                 el.resultSub.textContent = you.role === 'spectator'
                     ? 'Thanks for watching — the fuse found its target.'
                     : 'Better luck next fuse — rematch with the same crew?';
-                BombPartySound.matchLose();
+                BombPartySound?.matchLose();
             }
         } else if (isFinished) {
             el.resultTitle.textContent = 'Match finished';
@@ -1690,9 +1689,9 @@ export function createArenaView(root) {
             }
             // Sound feedback for word submission result
             if (kind === 'success') {
-                BombPartySound.wordAccepted();
+                BombPartySound?.wordAccepted();
             } else if (kind === 'error') {
-                BombPartySound.wordRejected();
+                BombPartySound?.wordRejected();
             }
         },
 
@@ -1731,7 +1730,7 @@ export function createArenaView(root) {
 
             // Rematch sound: new match started after a finished match
             if (hadFinishedMatch && match && match.status === 'playing') {
-                BombPartySound.rematch();
+                BombPartySound?.rematch();
             }
 
             // Players (match participants first, then spectators).

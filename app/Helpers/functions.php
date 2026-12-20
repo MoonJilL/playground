@@ -74,16 +74,36 @@ function url(string $path = ''): string
 function asset(string $path): string
 {
     $clean = ltrim($path, '/');
+    $query = '';
+    $queryPos = strpos($clean, '?');
+
+    if ($queryPos !== false) {
+        $query = substr($clean, $queryPos);
+        $clean = substr($clean, 0, $queryPos);
+    }
 
     if (strncmp($clean, 'public/assets/', 14) === 0) {
-        return url($clean);
+        $relative = $clean;
+    } elseif (strncmp($clean, 'assets/', 7) === 0) {
+        $relative = 'public/' . $clean;
+    } else {
+        $relative = 'public/assets/' . $clean;
     }
 
-    if (strncmp($clean, 'assets/', 7) === 0) {
-        return url('public/' . $clean);
+    $url = url($relative);
+    $file = dirname(__DIR__, 2) . '/' . $relative;
+
+    // InfinityFree serves static files with a 30-day Cache-Control. Version
+    // URLs by mtime so a deploy is picked up immediately, especially on mobile
+    // browsers that keep the old module graph cached.
+    if (is_file($file)) {
+        $mtime = @filemtime($file);
+        if ($mtime !== false && preg_match('/(?:^|[?&])v=/', $query) !== 1) {
+            $query .= ($query === '' ? '?' : '&') . 'v=' . $mtime;
+        }
     }
 
-    return url('public/assets/' . $clean);
+    return $url . $query;
 }
 
 /**

@@ -43,6 +43,7 @@ $roomLanguages = BombPartyLanguage::labels();
         data-min-players="<?= e((string) $minPlayers) ?>"
         data-max-players="<?= e((string) $maxPlayers) ?>"
         data-starting-lives="<?= e((string) $startingLives) ?>"
+        data-module-version="<?= e((string) ($bombPartyModuleVersion ?? '')) ?>"
     >
         <header class="bp-hero">
             <span class="bp-hero__kicker">

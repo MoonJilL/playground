@@ -91,7 +91,7 @@ return [
     'rate_limits' => [
         'create_per_minute' => 3,
         'join_per_minute' => 10,
-        'list_per_minute' => 30,
+        'list_per_minute' => 60,
         'state_per_second' => 1,
         'ready_per_minute' => 10,
         'start_close_per_minute' => 5,

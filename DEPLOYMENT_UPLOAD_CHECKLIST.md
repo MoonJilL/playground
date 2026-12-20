@@ -334,3 +334,15 @@ upgrade/seed/row game yang disetujui dan pembersihan room uji.
 | Upload | `bp-audio-streak.zip` (58,461 B, SHA-256 `022935ABC59E26A8CD7DC8F9B4AB011B3D4BB6A2B174754077789569EB19F17C`), 9 entri dengan path folder, diekstrak via File Manager Upload & Unzip ke `/htdocs` |
 | Verifikasi | Play page production memuat `data-bp-streak`, teks aturan streak, `game.css` chip streak, `bomb-party-view.js` `current_streak`/`fuseTick`, `bomb-party-sound.js` `playExplosion`/`fuseTick`; reload tanpa error console/PHP; tidak ada room atau data pemain yang disentuh. |
 | Catatan | Upload pertama sempat mengekstrak 9 file ke root `/htdocs` karena zip kehilangan struktur folder; 9 file root tersebut langsung dihapus lewat File Manager sebelum upload zip berstruktur yang benar. Tidak ada file root lain yang berubah. |
+
+---
+
+## 11. Bomb Party mobile cache-busting + room-list refresh hardening (2026-12-20)
+
+| Item | Hasil |
+|---|---|
+| Masalah | InfinityFree mengirim `Cache-Control: public, max-age=2592000` untuk file statis; browser mobile tetap memakai `game.js` lama sehingga daftar Available Rooms tidak ikut refresh/berubah. Daftar juga memakai rate-limit bucket IP saja dan panel disembunyikan pada error sesaat. |
+| Perubahan | `asset()` menambahkan `?v=<filemtime>`; `game.js` memuat module saudara dengan `?v=<max mtime module Bomb Party>` dari `data-module-version`; room list refresh juga dipicu oleh `pageshow` (bfcache) dan event `online`, mempertahankan daftar terakhir saat error sementara, dan mengambil ulang setelah identitas guest dibuat; rate limit daftar menjadi 60/menit per pemain + hash IP. |
+| File production | `app/Helpers/functions.php`, `app/Controllers/BombPartyController.php`, `app/Controllers/Api/BombPartyApiController.php`, `config/bomb_party.php`, `public/assets/games/bomb-party/{game.js,bomb-party-view.js}`, `views/games/bomb-party.php` |
+| Upload | `bp-mobile-list-cache.zip` (41,304 B, SHA-256 `38DABF64A05899C3D73FD2C3AEC673F2DBCA6DBEF57B8D9378524C721CADB805`), 7 entri dengan path folder, diekstrak via File Manager Upload & Unzip ke `/htdocs` (`Extraction complete! 7 files extracted.`). |
+| Verifikasi | Play page production memuat `game.js?v=1797758003` dan seluruh module (`bomb-party-client.js`, `bomb-party-view.js`, `bomb-party-tabs.js`, `bomb-party-sound.js`) dengan `?v=1797758003` HTTP 200; klik Refresh mengirim request daftar (HTTP 200), tombol disable lalu re-enable, panel tetap tampil, tanpa error console/PHP; data/room pengguna tidak disentuh. |

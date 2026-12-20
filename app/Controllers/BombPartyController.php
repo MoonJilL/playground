@@ -79,20 +79,50 @@ class BombPartyController extends BaseController
             }
         }
 
+        $moduleVersion = $this->bombPartyModuleVersion();
+
         $this->render('games/bomb-party', [
             'elementTheme' => 'fire',
             'useGsap' => true,
             'usePhaser' => false,
             'pageRobots' => 'noindex, nofollow',
-            'pageTitle' => 'Bomb Party Multiplayer — ' . app_config('name'),
+            'pageTitle' => 'Bomb Party Multiplayer - ' . app_config('name'),
             'metaDescription' => 'Public bilingual multiplayer word game: build Indonesian or English words before the bomb explodes.',
             'game' => $game,
             'player' => $player,
             'runtime' => $runtime,
             'initialRoomCode' => $initialRoomCode,
             'initialRoomIsMember' => $isMember,
+            'bombPartyModuleVersion' => $moduleVersion,
             'pageStyles' => ['css/pages/game-play.css', 'games/bomb-party/game.css'],
             'pageScripts' => ['games/bomb-party/game.js'],
         ]);
+    }
+
+    /**
+     * Cache-busting token for the Bomb Party ES module graph.
+     *
+     * game.js loads its sibling modules with `?v=<token>` so a deploy reaches
+     * mobile browsers even when the host sends a 30-day Cache-Control on JS.
+     */
+    private function bombPartyModuleVersion(): string
+    {
+        $base = dirname(__DIR__, 2) . '/public/assets/games/bomb-party/';
+        $files = [
+            'game.js',
+            'bomb-party-client.js',
+            'bomb-party-view.js',
+            'bomb-party-tabs.js',
+            'bomb-party-sound.js',
+        ];
+        $version = 0;
+        foreach ($files as $file) {
+            $mtime = @filemtime($base . $file);
+            if ($mtime !== false && $mtime > $version) {
+                $version = $mtime;
+            }
+        }
+
+        return (string) $version;
     }
 }

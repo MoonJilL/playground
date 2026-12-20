@@ -2,20 +2,49 @@
  * Bomb Party lobby + arena entry point (Phase 4.9b + 4.9c).
  */
 
-import { bombPartyApi, createLobbyPoller, newActionId } from './bomb-party-client.js';
-import { createLobbyView, createArenaView } from './bomb-party-view.js';
-import { createTabCoordinator } from './bomb-party-tabs.js';
-import { BombPartySound } from './bomb-party-sound.js';
-
 const root = document.querySelector('[data-bp-root]');
 
 if (root) {
-    initLobby(root);
+    const version = (root.dataset.moduleVersion || '').trim();
+    const query = version !== '' ? `?v=${encodeURIComponent(version)}` : '';
+
+    Promise.all([
+        import('./bomb-party-client.js' + query),
+        import('./bomb-party-view.js' + query),
+        import('./bomb-party-tabs.js' + query),
+        import('./bomb-party-sound.js' + query),
+    ]).then(([client, viewModule, tabs, sound]) => {
+        initLobby(root, {
+            bombPartyApi: client.bombPartyApi,
+            createLobbyPoller: client.createLobbyPoller,
+            newActionId: client.newActionId,
+            createLobbyView: viewModule.createLobbyView,
+            createArenaView: viewModule.createArenaView,
+            createTabCoordinator: tabs.createTabCoordinator,
+            BombPartySound: sound.BombPartySound,
+        });
+    }).catch((error) => {
+        console.error('Bomb Party failed to load.', error);
+        const alert = root.querySelector('[data-bp-error]');
+        if (alert) {
+            alert.textContent = 'Could not load Bomb Party. Refresh the page and try again.';
+            alert.hidden = false;
+        }
+    });
 }
 
-function initLobby(rootElement) {
+function initLobby(rootElement, modules) {
+    const {
+        bombPartyApi,
+        createLobbyPoller,
+        newActionId,
+        createLobbyView,
+        createArenaView,
+        createTabCoordinator,
+        BombPartySound,
+    } = modules;
     const view = createLobbyView(rootElement);
-    const arenaView = createArenaView(rootElement);
+    const arenaView = createArenaView(rootElement, BombPartySound);
     const maxPlayers = Number(rootElement.dataset.maxPlayers) || 8;
 
     let currentCode = '';
@@ -183,6 +212,7 @@ function initLobby(rootElement) {
     const roomListRefreshButton = rootElement.querySelector('[data-bp-room-list-refresh]');
     let roomListBusy = false;
     let roomListLastStartedAt = 0;
+    let roomListLoaded = false;
 
     const setRoomListRefreshing = (refreshing) => {
         if (roomListRefreshButton) {
@@ -207,13 +237,16 @@ function initLobby(rootElement) {
                 return;
             }
             if (result.ok) {
+                roomListLoaded = true;
                 view.renderRoomList(result.rooms || []);
                 view.showRoomList();
-            } else {
+            } else if (!roomListLoaded) {
                 view.hideRoomList();
             }
         } catch (_error) {
-            view.hideRoomList();
+            if (!roomListLoaded) {
+                view.hideRoomList();
+            }
         } finally {
             roomListBusy = false;
             setRoomListRefreshing(false);
@@ -605,10 +638,25 @@ function initLobby(rootElement) {
             fetchRoomList();
         }
     });
+    window.addEventListener('pageshow', (event) => {
+        // Mobile browsers may restore the page from the back-forward cache
+        // without firing visibilitychange/focus; refresh the list then.
+        if (currentCode === '' && (event.persisted || roomListLastStartedAt === 0)) {
+            fetchRoomList({ force: true });
+        }
+    });
+    window.addEventListener('online', () => {
+        if (currentCode === '') {
+            fetchRoomList({ force: true });
+        }
+    });
     window.addEventListener('pagehide', () => poller.stop());
 
     document.addEventListener('pg:player-updated', (event) => {
         view.setIdentity(Boolean(event.detail?.player));
+        if (event.detail?.player && currentCode === '') {
+            fetchRoomList({ force: true });
+        }
     });
 
     view.setIdentity(hasIdentity());
