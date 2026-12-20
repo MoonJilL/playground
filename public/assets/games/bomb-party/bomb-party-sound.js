@@ -1,27 +1,24 @@
 /**
  * Bomb Party sound effects using Web Audio API (no external files).
- * Minimal, non-blocking, respects prefers-reduced-motion.
  *
- * The audio context is created lazily and resumed on the first user gesture
- * (starting a match, submitting a word), so mobile browsers allow playback
- * when the fuse starts ticking.
+ * Audio is unlocked on the first user gesture (pointer/key/touch) because
+ * browsers suspend AudioContext created outside a gesture. `prefers-reduced-motion`
+ * only reduces visual motion; it must not mute the bomb sounds.
  */
 const BombPartySound = (function() {
     let ctx = null;
     let enabled = true;
-    let reducedMotion = false;
+    let unlocked = false;
 
     function init() {
         if (ctx) return;
         try {
-            ctx = new (window.AudioContext || window.webkitAudioContext)();
-            const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-            reducedMotion = motionQuery.matches;
-            if (typeof motionQuery.addEventListener === 'function') {
-                motionQuery.addEventListener('change', (event) => {
-                    reducedMotion = event.matches;
-                });
+            const AudioCtor = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtor) {
+                enabled = false;
+                return;
             }
+            ctx = new AudioCtor();
         } catch (_) {
             enabled = false;
         }
@@ -38,9 +35,38 @@ const BombPartySound = (function() {
         }
     }
 
+    /**
+     * Must be called from a user-gesture event so desktop and mobile browsers
+     * allow playback later from timers (fuse ticks and explosion).
+     */
+    function unlock() {
+        const c = ensureCtx();
+        if (!c) return;
+        resumeContext(c);
+        if (!unlocked) {
+            try {
+                // Silent buffer for older iOS Safari unlock behavior.
+                const buffer = c.createBuffer(1, 1, 22050);
+                const source = c.createBufferSource();
+                source.buffer = buffer;
+                source.connect(c.destination);
+                source.start(0);
+                unlocked = true;
+            } catch (_) {
+                unlocked = true;
+            }
+        }
+    }
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        window.addEventListener('pointerdown', unlock, { passive: true, capture: true });
+        window.addEventListener('touchstart', unlock, { passive: true, capture: true });
+        window.addEventListener('keydown', unlock, { passive: true, capture: true });
+    }
+
     function playTone(freq, duration, type = 'square', volume = 0.12) {
         const c = ensureCtx();
-        if (!c || reducedMotion) return;
+        if (!c) return;
         resumeContext(c);
         const osc = c.createOscillator();
         const gain = c.createGain();
@@ -55,7 +81,7 @@ const BombPartySound = (function() {
 
     function playChord(freqs, duration, type = 'sine', volume = 0.08) {
         const c = ensureCtx();
-        if (!c || reducedMotion) return;
+        if (!c) return;
         resumeContext(c);
         freqs.forEach(f => {
             const osc = c.createOscillator();
@@ -76,7 +102,7 @@ const BombPartySound = (function() {
      */
     function playExplosion() {
         const c = ensureCtx();
-        if (!c || reducedMotion) return;
+        if (!c) return;
         resumeContext(c);
         const now = c.currentTime;
 
@@ -123,6 +149,11 @@ const BombPartySound = (function() {
     return {
         enable() { enabled = true; },
         disable() { enabled = false; },
+        unlock,
+        getState() {
+            const c = ensureCtx();
+            return c ? c.state : 'unavailable';
+        },
 
         // UI interactions
         click() { playTone(880, 0.06, 'square', 0.06); },

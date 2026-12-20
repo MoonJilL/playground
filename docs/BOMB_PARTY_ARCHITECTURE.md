@@ -22,7 +22,7 @@ Bomb Party adalah game multiplayer turn-based publik untuk 2–8 pemain dalam ro
 - Pemain pertama dipilih acak oleh server saat match/rematch dimulai (bukan urutan join, host, atau ID) dan disimpan pada turn 1; urutan giliran setelahnya mengikuti kursi pemain hidup.
 - Turn pertama diawali countdown/Get Ready 5 detik dan input baru aktif setelah `ready_at`; turn kedua dan seterusnya langsung masuk fase menjawab tanpa countdown (`handoff_ms = 0`).
 - Setiap pemain mulai dengan 3 nyawa. Bomb memiliki timer yang dikendalikan server; timeout mengurangi 1 nyawa dan pemain baru tereliminasi saat nyawa mencapai 0. Fuse berikutnya untuk pemain yang sama memendek mengikuti streak jawaban benar berturut-turut.
-- Client memutar efek suara Web Audio (tanpa file eksternal): tik peringatan pada 5 detik terakhir fuse (lebih tajam pada 2 detik terakhir) dan ledakan saat waktu habis; efek dimatikan saat `prefers-reduced-motion` aktif.
+- Client memutar efek suara Web Audio (tanpa file eksternal): tik peringatan pada 5 detik terakhir fuse (lebih tajam pada 2 detik terakhir) dan ledakan saat waktu habis. Audio di-unlock pada gesture pertama (pointer/key/touch) agar timer tetap bisa berbunyi di desktop dan mobile; `prefers-reduced-motion` hanya mengurangi animasi visual, tidak mematikan suara.
 - Pemain tereliminasi tetap dapat melihat pertandingan sebagai spectator.
 - Pemain terakhir yang masih hidup menjadi pemenang; rematch mereset nyawa ke 3 dan mengundi ulang pemain pertama.
 - Seluruh state pertandingan disimpan di MySQL dan diakses melalui request/response PHP biasa.
