@@ -180,15 +180,32 @@ function initLobby(rootElement) {
     // Available Rooms list polling
     // -----------------------------------------------------------------
 
+    const roomListRefreshButton = rootElement.querySelector('[data-bp-room-list-refresh]');
     let roomListBusy = false;
+    let roomListLastStartedAt = 0;
 
-    const fetchRoomList = async () => {
+    const setRoomListRefreshing = (refreshing) => {
+        if (roomListRefreshButton) {
+            roomListRefreshButton.disabled = refreshing;
+        }
+    };
+
+    const fetchRoomList = async ({ force = false } = {}) => {
         if (roomListBusy || currentCode !== '') {
             return;
         }
+        const now = Date.now();
+        if (!force && now - roomListLastStartedAt < 1000) {
+            return;
+        }
+        roomListLastStartedAt = now;
         roomListBusy = true;
+        setRoomListRefreshing(true);
         try {
             const result = await bombPartyApi.listRooms();
+            if (currentCode !== '') {
+                return;
+            }
             if (result.ok) {
                 view.renderRoomList(result.rooms || []);
                 view.showRoomList();
@@ -199,6 +216,7 @@ function initLobby(rootElement) {
             view.hideRoomList();
         } finally {
             roomListBusy = false;
+            setRoomListRefreshing(false);
         }
     };
 
@@ -206,9 +224,14 @@ function initLobby(rootElement) {
 
     const startRoomListPolling = () => {
         stopRoomListPolling();
-        // Poll room list at a modest cadence: 20 seconds, backoff to 30s.
-        roomListInterval = setInterval(fetchRoomList, 20000);
-        fetchRoomList();
+        // Refresh quickly on entry/focus, then poll at a modest cadence so
+        // rooms created on another device appear without a manual reload.
+        roomListInterval = setInterval(() => {
+            if (!document.hidden) {
+                fetchRoomList();
+            }
+        }, 8000);
+        fetchRoomList({ force: true });
     };
 
     const stopRoomListPolling = () => {
@@ -217,6 +240,10 @@ function initLobby(rootElement) {
             roomListInterval = null;
         }
     };
+
+    roomListRefreshButton?.addEventListener('click', () => {
+        fetchRoomList({ force: true });
+    });
 
     const joinRoomFromList = async (code) => {
         if (view.isBusy('join') || !requireIdentity()) {
@@ -566,6 +593,16 @@ function initLobby(rootElement) {
             // If this player's turn is still open, put the cursor back in the
             // answer field without requiring a click.
             arenaView.focusWordInput();
+            // Returning from a background tab/app: refresh the public room
+            // list immediately instead of waiting for the next poll tick.
+            if (currentCode === '') {
+                fetchRoomList();
+            }
+        }
+    });
+    window.addEventListener('focus', () => {
+        if (!document.hidden && currentCode === '') {
+            fetchRoomList();
         }
     });
     window.addEventListener('pagehide', () => poller.stop());

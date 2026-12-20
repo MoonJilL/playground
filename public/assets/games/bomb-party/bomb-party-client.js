@@ -22,13 +22,22 @@ function nowMs() {
     return Date.now();
 }
 
-async function request(path, { method = 'GET', body = null } = {}) {
+async function request(path, { method = 'GET', body = null, timeoutMs = 10000 } = {}) {
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    let timeoutId = null;
     const options = {
         method,
         credentials: 'same-origin',
         cache: 'no-store',
         headers: { Accept: 'application/json' },
     };
+
+    if (controller) {
+        options.signal = controller.signal;
+        if (timeoutMs > 0) {
+            timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+        }
+    }
 
     if (body !== null) {
         const token = getCsrfToken();
@@ -38,35 +47,39 @@ async function request(path, { method = 'GET', body = null } = {}) {
     }
 
     const startedAt = nowMs();
-    let response;
     try {
-        response = await fetch(`${getBaseUrl()}/api/bomb-party${path}`, options);
-    } catch (_error) {
+        const response = await fetch(`${getBaseUrl()}/api/bomb-party${path}`, options);
+
+        let data = null;
+        try {
+            data = await response.json();
+        } catch (_error) {
+            data = null;
+        }
+
+        if (!data || typeof data !== 'object') {
+            data = { ok: false, code: 'BAD_RESPONSE', error: 'Unexpected server response.' };
+        }
+
+        data.status = response.status;
+        data.rtt_ms = Math.max(0, Math.round(nowMs() - startedAt));
+        data.client_received_at = Date.now();
+        return data;
+    } catch (error) {
+        const timedOut = Boolean(error && error.name === 'AbortError');
         return {
             ok: false,
-            code: 'NETWORK_ERROR',
-            error: 'Network error. Check your connection.',
+            code: timedOut ? 'TIMEOUT' : 'NETWORK_ERROR',
+            error: timedOut ? 'Request timed out. Please try again.' : 'Network error. Check your connection.',
             status: 0,
             rtt_ms: Math.round(nowMs() - startedAt),
             client_received_at: Date.now(),
         };
+    } finally {
+        if (timeoutId !== null) {
+            clearTimeout(timeoutId);
+        }
     }
-
-    let data = null;
-    try {
-        data = await response.json();
-    } catch (_error) {
-        data = null;
-    }
-
-    if (!data || typeof data !== 'object') {
-        data = { ok: false, code: 'BAD_RESPONSE', error: 'Unexpected server response.' };
-    }
-
-    data.status = response.status;
-    data.rtt_ms = Math.max(0, Math.round(nowMs() - startedAt));
-    data.client_received_at = Date.now();
-    return data;
 }
 
 export const bombPartyApi = {

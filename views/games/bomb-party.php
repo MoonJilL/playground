@@ -118,7 +118,10 @@ $roomLanguages = BombPartyLanguage::labels();
             <div class="bp-panel bp-room-list surface-card" data-bp-room-list>
                 <div class="bp-room-list__head">
                     <h2 class="heading-card">Available Rooms</h2>
-                    <span class="bp-room-list__count" data-bp-room-list-count>0</span>
+                    <div class="bp-room-list__tools">
+                        <span class="bp-room-list__count" data-bp-room-list-count>0</span>
+                        <button type="button" class="btn btn--ghost btn--sm" data-bp-room-list-refresh>Refresh</button>
+                    </div>
                 </div>
                 <div class="bp-room-list__empty" data-bp-room-list-empty hidden>
                     <span class="badge badge--secondary">No active rooms</span>
@@ -192,6 +195,7 @@ $roomLanguages = BombPartyLanguage::labels();
                     <div class="bp-arena__meta">
                         <span class="bp-arena__chip bp-arena__chip--turn" data-bp-turn-no>Turn —</span>
                         <span class="bp-arena__chip bp-arena__chip--alive" data-bp-alive>0 alive</span>
+                        <span class="bp-arena__chip bp-arena__chip--streak" data-bp-streak hidden></span>
                     </div>
                 </header>
 
@@ -357,7 +361,8 @@ $roomLanguages = BombPartyLanguage::labels();
             <ol class="bp-rules__list text-sm text-muted">
                 <li>Host starts the match when at least 2 players are in the room. Everyone starts with <?= e((string) $startingLives) ?> lives.</li>
                 <li>The first turn starts with a short Get Ready countdown. Every later turn opens for answers immediately.</li>
-                <li>Each turn shows a 2-3 letter prompt. Type a word in the room's language (Indonesian or English) that contains it before the fuse burns out.</li>
+                <li>Each turn shows a 2-3 letter prompt. Type a word in the room's language (Indonesian or English) that contains it before the fuse burns out. The last 5 seconds tick down as a warning, then the bomb explodes if time runs out.</li>
+                <li>Every consecutive correct answer heats up your next fuse - it gets 1.5 seconds shorter per streak (down to a 6 second floor). A timeout resets your streak.</li>
                 <li>If the fuse burns out, that player loses a life. At zero lives they are out - the last player standing wins.</li>
                 <li>The first player is chosen at random by the server for every match and rematch.</li>
             </ol>

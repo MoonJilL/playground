@@ -56,6 +56,10 @@ return [
         'countdown_ms' => 5000,
         'fuse_min_ms' => 15000,
         'fuse_max_ms' => 28000,
+        // Each consecutive valid answer shortens that player's next fuse by
+        // streak_step_ms, never below streak_min_fuse_ms.
+        'streak_step_ms' => 1500,
+        'streak_min_fuse_ms' => 6000,
         'network_grace_ms' => 500,
     ],
 
@@ -65,7 +69,11 @@ return [
     ],
 
     'match' => [
-        'max_match_seconds' => 900,
+        // Absolute safety cap. Matches can easily run past 15 minutes with
+        // 3+ players who keep answering words; when the cap is reached the
+        // remaining alive players are ranked (lives, then valid words) and the
+        // match finishes with a winner instead of being abandoned.
+        'max_match_seconds' => 3600,
     ],
 
     'rematch' => [

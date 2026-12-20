@@ -797,19 +797,36 @@ try {
     check('abandon writes no stats', (int) $closeStatsAfter->fetchColumn(), $closeStatsBefore);
 
     // -----------------------------------------------------------------------
-    // 10. Match expiry (absolute limit) -> abandoned, no winner
+    // 10. Match expiry (absolute limit) -> finished with a winner on ranking
     // -----------------------------------------------------------------------
     [$eA, $eB] = $take(2);
     $expire = startReadyMatch($roomModel, [$eA, $eB], $T0);
     $expireCode = $expire['code'];
     $expireRoomId = (int) roomOf($pdo, $expireCode)['id'];
-    $longPast = BombPartyClock::addSeconds($T0, 3600);
+    $longPast = BombPartyClock::addSeconds($T0, 7200);
 
     $expired = $matchModel->expireMatch($expireRoomId, $longPast);
     check('expire match status', $expired['status'], 'match_expired');
     $expireMatchAfter = matchOfRoom($pdo, $expireCode);
-    check('expired match abandoned', $expireMatchAfter['status'], 'abandoned');
-    check('expired match no winner', $expireMatchAfter['winner_player_id'], null);
+    check('expired match finished', $expireMatchAfter['status'], 'finished');
+    checkTrue(
+        'expired match has winner',
+        in_array((int) $expireMatchAfter['winner_player_id'], [$eA, $eB], true)
+    );
+    check('expired match room finished', roomOf($pdo, $expireCode)['status'], 'finished');
+    $expireWinnerRow = matchPlayerRow($pdo, (int) $expireMatchAfter['id'], (int) $expireMatchAfter['winner_player_id']);
+    check('expired match winner placement', (int) $expireWinnerRow['placement'], 1);
+    check('expired match winner status', $expireWinnerRow['status'], 'winner');
+    $expireRunnerUpId = (int) $expireMatchAfter['winner_player_id'] === $eA ? $eB : $eA;
+    $expireRunnerUpRow = matchPlayerRow($pdo, (int) $expireMatchAfter['id'], $expireRunnerUpId);
+    check('expired match runner-up placement', (int) $expireRunnerUpRow['placement'], 2);
+    check('expired match runner-up status', $expireRunnerUpRow['status'], 'eliminated');
+    $expireRoomStatusStmt = $pdo->prepare('SELECT status FROM bp_room_players WHERE room_id = ? AND player_id = ?');
+    $expireRoomStatusStmt->execute([$expireRoomId, $expireRunnerUpId]);
+    check('expired match runner-up room status', $expireRoomStatusStmt->fetchColumn(), 'eliminated');
+    $expireActiveTurn = $pdo->prepare('SELECT COUNT(*) FROM bp_turns WHERE match_id = ? AND status = \'active\'');
+    $expireActiveTurn->execute([(int) $expireMatchAfter['id']]);
+    check('expired match no active turn', (int) $expireActiveTurn->fetchColumn(), 0);
 
     // -----------------------------------------------------------------------
     // 11. Polling: intervals, enriched state, no hard_deadline leak
@@ -947,6 +964,10 @@ try {
     check('config invariants hold', $invariantOk, true);
     check('handoff ms is 0 (turn 2+ starts immediately)', (int) BombPartyConfig::get('timer.handoff_ms'), 0);
     check('first-turn countdown is 5000 ms', (int) BombPartyConfig::get('timer.countdown_ms'), 5000);
+    check('fuse default min is 15000 ms', (int) BombPartyConfig::get('timer.fuse_min_ms'), 15000);
+    check('fuse default max is 28000 ms', (int) BombPartyConfig::get('timer.fuse_max_ms'), 28000);
+    check('streak fuse step is 1500 ms', (int) BombPartyConfig::get('timer.streak_step_ms'), 1500);
+    check('streak fuse floor is 6000 ms', (int) BombPartyConfig::get('timer.streak_min_fuse_ms'), 6000);
     check('starting lives default is 3', BombPartyConfig::startingLives(), 3);
 } finally {
     if ($qaPlayerIds !== []) {

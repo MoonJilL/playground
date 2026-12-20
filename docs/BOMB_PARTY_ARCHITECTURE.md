@@ -21,7 +21,8 @@ Bomb Party adalah game multiplayer turn-based publik untuk 2–8 pemain dalam ro
 - Kamus dan prompt disimpan per bahasa dengan PK komposit: `bp_dictionary (word, language)` dan `bp_prompts (prompt, language)`.
 - Pemain pertama dipilih acak oleh server saat match/rematch dimulai (bukan urutan join, host, atau ID) dan disimpan pada turn 1; urutan giliran setelahnya mengikuti kursi pemain hidup.
 - Turn pertama diawali countdown/Get Ready 5 detik dan input baru aktif setelah `ready_at`; turn kedua dan seterusnya langsung masuk fase menjawab tanpa countdown (`handoff_ms = 0`).
-- Setiap pemain mulai dengan 3 nyawa. Bomb memiliki timer yang dikendalikan server; timeout mengurangi 1 nyawa dan pemain baru tereliminasi saat nyawa mencapai 0.
+- Setiap pemain mulai dengan 3 nyawa. Bomb memiliki timer yang dikendalikan server; timeout mengurangi 1 nyawa dan pemain baru tereliminasi saat nyawa mencapai 0. Fuse berikutnya untuk pemain yang sama memendek mengikuti streak jawaban benar berturut-turut.
+- Client memutar efek suara Web Audio (tanpa file eksternal): tik peringatan pada 5 detik terakhir fuse (lebih tajam pada 2 detik terakhir) dan ledakan saat waktu habis; efek dimatikan saat `prefers-reduced-motion` aktif.
 - Pemain tereliminasi tetap dapat melihat pertandingan sebagai spectator.
 - Pemain terakhir yang masih hidup menjadi pemenang; rematch mereset nyawa ke 3 dan mengundi ulang pemain pertama.
 - Seluruh state pertandingan disimpan di MySQL dan diakses melalui request/response PHP biasa.
@@ -90,8 +91,8 @@ Rekomendasi awal:
 - Maksimum **2 room aktif** secara bersamaan pada peluncuran; ceiling operasional 5 room hanya setelah pengukuran hosting. Dua room 4 pemain yang dipakai terus-menerus sudah dapat menghasilkan ~12.000 hits/jam, jadi cap ini adalah pengaman kuota, bukan target kapasitas.
 - Maksimum **8 pemain** dan **8 spectator eksternal** per room. Pemain yang tereliminasi tetap anggota room (bukan spectator eksternal) dan tidak memakai slot ini.
 - Polling: pemain aktif 2 detik, pemain menunggu 4 detik, lobby 4 detik, spectator 12 detik. Lobby melakukan backoff ke 8 detik setelah 60 detik tanpa perubahan dan 15 detik setelah 3 menit.
-- Countdown 5 detik hanya untuk turn pertama; `handoff_ms = 0` sehingga turn 2+ langsung fase menjawab (`ready_at = created_at`). Fuse 15–28 detik dan network grace 500 ms; semuanya bagian dari jadwal server, bukan aktivasi berbasis poll.
-- Maksimum durasi match 15 menit; room `waiting` kedaluwarsa setelah 30 menit.
+- Countdown 5 detik hanya untuk turn pertama; `handoff_ms = 0` sehingga turn 2+ langsung fase menjawab (`ready_at = created_at`). Fuse dasar 15-28 detik dan network grace 500 ms; semuanya bagian dari jadwal server, bukan aktivasi berbasis poll. Untuk pemain dengan streak jawaban benar berturut-turut, fuse dikurangi `streak * 1500 ms` dengan batas bawah 6000 ms.
+- Maksimum durasi match 60 menit (`match.max_match_seconds = 3600`); bila cap tercapai, pemain yang masih hidup diperingkat berdasarkan nyawa tersisa lalu kata valid, dan match selesai dengan winner. Room `waiting` kedaluwarsa setelah 30 menit.
 - Monitor hits, entry process failure, dan MySQL overload setelah deploy; naikkan batas hanya jika hosting terbukti aman.
 
 ---
@@ -221,21 +222,21 @@ return [
 - Jika timer habis, pemain saat ini kehilangan 1 nyawa. Jika nyawa masih > 0, pemain tetap `alive` dan turn baru dibuat untuk pemain hidup berikutnya. Jika nyawa mencapai 0, pemain tereliminasi; bila masih ada ≥2 pemain hidup turn baru dibuat, bila hanya 1 pemain hidup match selesai dan pemain tersebut menang.
 - Placement diberikan saat eliminasi (timeout nyawa 0 atau forfeit) berdasarkan `alive_count` sebelum decrement; pemain yang hanya kehilangan sebagian nyawa belum punya placement. Pemenang mendapat peringkat 1.
 - Rematch membuat baris `bp_match_players` baru dengan `lives_remaining = starting_lives` (3), status `alive`, serta mengundi ulang pemain pertama dan memulai countdown turn 1 baru. Match lama tidak berubah.
-- Match juga dapat berakhir `abandoned` jika semua pemain keluar atau room kedaluwarsa/batas absolut. Match abandoned tidak menghasilkan winner dan tidak menambah statistik kemenangan.
+- Match juga dapat berakhir `abandoned` jika host menutup room saat match berjalan, semua pemain keluar, atau room kedaluwarsa. Match abandoned tidak menghasilkan winner dan tidak menambah statistik kemenangan. Batas absolut (`max_match_seconds`) tidak lagi meng-abandon match: pemain yang masih hidup diperingkat (lives tersisa, lalu kata valid, lalu seat) dan match selesai dengan winner.
 
 ### 4.3 State machine
 
 ```text
 ROOM
-waiting ──(host start, 2–8 players)──▶ playing
-waiting ──(host close / all leave)────▶ abandoned
-playing ──(1 alive / winner)──────────▶ finished
-playing ──(all leave / batas absolut)─▶ abandoned
-finished ──(retention expired)────────▶ expired
+waiting -> (host start, 2-8 players) -> playing
+waiting -> (host close / all leave) -> abandoned
+playing -> (1 alive / winner) -> finished
+playing -> (host close) -> abandoned; (batas absolut) -> finished with ranked winner
+finished -> (retention expired) -> expired
 
 MATCH
-playing ──(1 alive)───────────────────▶ finished
-playing ──(all leave / absolute cap)──▶ abandoned
+playing -> (1 alive) -> finished
+playing -> (host close) -> abandoned; (batas absolut) -> finished (ranking)
 playing ──(timeout: nyawa > 0)────────▶ playing (nyawa - 1, giliran lanjut)
 playing ──(timeout: nyawa 0, >1 alive)▶ playing (eliminasi, giliran lanjut)
 playing ──(dormant, no requests)──────▶ tetap playing sampai request berikutnya
@@ -263,11 +264,11 @@ Semua timestamp ditulis dari satu nilai `$now` yang diambil di awal request (`$_
 |---|---|---|
 | `created_at` | `max($now, previous_turn.created_at + 1ms)` | Waktu server saat turn dibuat; monotonic terhadap turn sebelumnya. Turn yang selesai lebih awal tidak menunggu deadline lama. |
 | `ready_at` | `created_at + (turn_no = 1 ? countdown_ms : handoff_ms)` | Turn 1: countdown/Get Ready sebelum fuse menyala. Turn 2+: `handoff_ms = 0` sehingga `ready_at = created_at` dan langsung fase menjawab. |
-| `fuse_ms` | `random_int(fuse_min_ms, fuse_max_ms)` | Dipilih server saat pembuatan turn, disimpan di row turn. |
+| `fuse_ms` | `max(streak_min_fuse_ms, random_int(fuse_min_ms, fuse_max_ms) - streak * streak_step_ms)` | Dipilih server saat pembuatan turn, disimpan di row turn. `streak` = jumlah turn selesai berturut-turut milik pemain tersebut di match ini dengan `resolution = 'word'` sebelum turn baru; timeout (`resolution = 'timeout'`) mereset streak. |
 | `bomb_deadline_at` | `ready_at + fuse_ms` | Deadline yang dihitung client di UI. |
 | `hard_deadline_at` | `bomb_deadline_at + network_grace_ms` | Batas server menerima kata dan batas deklarasi timeout. |
 
-Nilai awal: `handoff_ms = 0`, `countdown_ms = 5000` (turn pertama), `fuse_min_ms = 15000`, `fuse_max_ms = 28000`, `network_grace_ms = 500`, `lives.default = 3`. Invariant startup: `handoff_ms` wajib tepat `0` (turn 2+ tidak boleh punya countdown), `countdown_ms >= 0`, `fuse_min_ms > 0`, `fuse_max_ms >= fuse_min_ms`, `network_grace_ms >= 0`, dan `lives.default` 1–10. Turn berikutnya selalu memakai `handoff_ms = 0` di engine, sehingga hanya turn pertama yang memiliki fase countdown.
+Nilai awal: `handoff_ms = 0`, `countdown_ms = 5000` (turn pertama), `fuse_min_ms = 15000`, `fuse_max_ms = 28000`, `streak_step_ms = 1500`, `streak_min_fuse_ms = 6000`, `network_grace_ms = 500`, `lives.default = 3`. Invariant startup: `handoff_ms` wajib tepat `0` (turn 2+ tidak boleh punya countdown), `countdown_ms >= 0`, `fuse_min_ms > 0`, `fuse_max_ms >= fuse_min_ms`, `streak_step_ms >= 0`, `0 < streak_min_fuse_ms <= fuse_min_ms`, `network_grace_ms >= 0`, dan `lives.default` 1-10. Turn berikutnya selalu memakai `handoff_ms = 0` di engine, sehingga hanya turn pertama yang memiliki fase countdown.
 
 #### 4.4.2 Kenapa model ini menggantikan aktivasi berbasis poll
 
@@ -297,7 +298,7 @@ Model baru tidak memiliki status `pending`, tidak memiliki transisi aktivasi, da
 - Resolusi timeout bersifat **lazy**: request berikutnya dari peserta mana pun (state poll, submit, leave, start) yang melihat `now > hard_deadline_at` akan menyelesaikannya. Tidak ada cron.
 - Setiap timeout mengurangi tepat 1 nyawa pemain yang sedang mendapat giliran. Selama nyawa > 0 pemain tetap `alive`, tidak mendapat `placement`, dan turn berikutnya dibuat untuk pemain hidup berikutnya. Eliminasi hanya terjadi saat nyawa mencapai 0; `eliminated_at` dicatat sebagai `bomb_deadline_at`, bukan waktu request yang menyelesaikan.
 - Guard `status = 'active'` pada turn dan row lock `bp_rooms` memastikan dua request bersamaan tidak pernah mengurangi nyawa dua kali. Pemain yang sudah `eliminated` tidak bisa kehilangan nyawa lagi.
-- Jika tidak ada seorang pun yang poll, tidak ada yang perlu diberi tahu; match tetap punya deadline dan akan diselesaikan saat peserta kembali, atau dibatalkan oleh `max_match_seconds`.
+- Jika tidak ada seorang pun yang poll, tidak ada yang perlu diberi tahu; match tetap punya deadline dan akan diselesaikan saat peserta kembali, atau diakhiri oleh `max_match_seconds` dengan ranking pemain yang masih hidup.
 - Pemain yang menutup tab, kehilangan koneksi, atau menghentikan polling **tetap kehilangan 1 nyawa** pada deadline dan tereliminasi saat nyawanya habis. Menutup tab tidak memperpanjang waktu dan tidak menghentikan bom.
 - Hanya satu turn overdue yang diselesaikan per transaksi. Turn berikutnya selalu dimulai pada `$now`, bukan retroaktif, sehingga pemain yang kembali setelah lama pergi tidak kehilangan banyak nyawa berantai.
 
@@ -307,13 +308,13 @@ Model baru tidak memiliki status `pending`, tidak memiliki transisi aktivasi, da
 - Client mengukur RTT per request (`client_received_at` lokal) lalu menghitung offset: `offset = server_time - (client_send + rtt / 2)`, dan `remaining = bomb_deadline_at - (performance.now() + offset)`.
 - Fase client: `countdown` hanya jika `match.is_first_turn === true` dan waktu tersinkron < `ready_at`; setelah `ready_at` (atau langsung pada turn 2+) fase menjadi `answering` dan input aktif otomatis tanpa poll tambahan.
 - Submit sebelum `ready_at` dicegah di client (tombol/Enter terkunci dengan pesan yang jelas) dan tetap ditolak server (`TURN_NOT_STARTED`) bila lolos karena selisih jam; client menerapkan state terbaru dari response error untuk resync.
-- Saat countdown/fuse mencapai 0, client menampilkan bom "mendesis" dan tidak mengklaim eliminasi sendiri. Efek/eliminasi baru ditampilkan setelah response server berikutnya mengonfirmasi (termasuk pengurangan nyawa).
+- Saat countdown/fuse mencapai 0, client menampilkan bom "mendesis", memutar efek ledakan saat transisi ke fase `expired`, dan tidak mengklaim eliminasi sendiri. Efek/eliminasi baru ditampilkan setelah response server berikutnya mengonfirmasi (termasuk pengurangan nyawa). Selama 5 detik terakhir fase `answering`, client memutar tik peringatan tiap detik (nada lebih tajam pada 2 detik terakhir).
 - Saat tab kembali visible (`visibilitychange`), client melakukan immediate poll (`resume`) dan `refreshTiming()`. Jika giliran sedang berjalan, timer tetap mengikuti deadline server, bukan waktu tab disembunyikan.
 - Server adalah sumber kebenaran; error submit membawa state/`ready_at` terbaru agar dua tab/client tetap konsisten.
 
 #### 4.4.6 Batas absolut
 
-- `max_match_seconds = 900` dihitung dari `match.started_at`. Jika terlampaui, match menjadi `abandoned` (tanpa winner, tanpa statistik) dan room `abandoned`.
+- `max_match_seconds = 3600` dihitung dari `match.started_at`. Jika terlampaui, turn aktif dihentikan (`match_end`), pemain `alive` diperingkat berdasarkan `lives_remaining DESC, words_valid DESC, seat_no ASC`; peringkat 1 menjadi `winner` (`placement = 1`) dan sisanya `eliminated` dengan `placement = 2..N`, `eliminated_reason = 'timeout'`, `lives_remaining = 0`, lalu match/room menjadi `finished` dan statistik ditulis. Fallback `abandoned` hanya jika tidak ada pemain `alive`.
 - `bp_rooms.expires_at` untuk `playing` memakai `match.started_at + max_match_seconds`; keduanya harus konsisten.
 - Room `waiting` kedaluwarsa setelah 30 menit tanpa mulai, untuk membatasi biaya polling lobby.
 
@@ -347,7 +348,7 @@ Model baru tidak memiliki status `pending`, tidak memiliki transisi aktivasi, da
 - Timeout (nyawa mencapai 0): `bp_match_players.status = 'eliminated'`, `lives_remaining = 0`, `placement = alive_count` sebelum decrement, `eliminated_reason = 'timeout'`, `eliminated_at = turn.bomb_deadline_at` (bukan waktu request yang menyelesaikan). `bp_room_players.status` menjadi `'eliminated'`; pemain tetap di room dan dapat melihat match.
 - Forfeit: nyawa langsung di-set `0`; `status = 'eliminated'`, `placement = alive_count` sebelum decrement, `eliminated_reason = 'left'`, `eliminated_at = $now`; `bp_room_players.status = 'left'` karena pemain benar-benar keluar.
 - Winner: `status = 'winner'`, `placement = 1`, `bp_matches.winner_player_id` diisi.
-- Match abandoned oleh batas absolut: semua pemain `alive` menjadi `eliminated` dengan `lives_remaining = 0`, `placement = NULL`, dan `eliminated_reason = 'abandoned'`; tidak ada winner.
+- Batas absolut (match time cap): turn aktif dihentikan dengan `resolution = 'match_end'`; semua pemain `alive` diperingkat (`lives_remaining DESC, words_valid DESC, seat_no ASC`); peringkat 1 menjadi `winner` dengan `placement = 1`, sisanya `eliminated` dengan `lives_remaining = 0`, `placement = 2..N`, `eliminated_reason = 'timeout'`, `eliminated_at = $now`. Fallback `abandoned` (tanpa winner, tanpa statistik) hanya jika tidak ada pemain `alive`.
 - Saat match finished, update `bp_player_stats` untuk peserta yang memiliki `placement` (match abandoned tidak menulis stat):
   - pemenang: `matches_played += 1`, `wins += 1`, `eliminations += 0`;
   - pemain yang benar-benar tereliminasi/forfeit saat finish: `matches_played += 1`, `eliminations += 1`;
@@ -590,7 +591,7 @@ Aturan:
 - Timeout mengurangi `lives_remaining` sebesar 1. Selama sisa nyawa > 0, baris tetap `alive` dengan `placement = NULL`. Saat nyawa mencapai 0, isi `status = 'eliminated'`, `placement`, `eliminated_reason = 'timeout'`, `eliminated_at`.
 - Forfeit menyetel `lives_remaining = 0`, `eliminated_reason = 'left'`, `placement = alive_count`, `eliminated_at = $now`.
 - Rematch membuat baris baru untuk match baru dengan nyawa kembali ke `starting_lives`; baris match lama tidak diubah.
-- `abandoned` hanya dipakai saat match dibatalkan oleh batas absolut; `lives_remaining = 0`, `placement` dibiarkan NULL dan statistik tidak diubah.
+- `abandoned` hanya dipakai saat match di-abandon (mis. host menutup room atau room kedaluwarsa); `lives_remaining = 0`, `placement` dibiarkan NULL dan statistik tidak diubah. Batas absolut waktu memakai finish berperingkat (lihat 4.4.6), bukan `abandoned`.
 - Pemenang di-set `status = 'winner'`, `placement = 1`.
 - Statistik `words_valid` di-increment setiap kata valid diterima.
 - Baris ini juga menjadi sumber hasil/placement, ikon nyawa, dan status spectator di result modal/arena.
@@ -635,11 +636,11 @@ bp_matches.current_turn_id ···> bp_turns.id (logical, no FK)
 ### 5.12 Data retention and cleanup (without cron)
 
 - `waiting` room: expire setelah 30 menit.
-- `playing` match: expire setelah 15 menit absolut dari `started_at` (`bp_matches.expires_at`). Tidak ada expiry berbasis "tanpa aktivitas" karena timer sudah absolut dan pemain AFK tereliminasi oleh deadline turn; batas absolut hanya untuk match yang benar-benar ditinggalkan semua orang.
+- `playing` match: cap absolut 60 menit dari `started_at` (`bp_matches.expires_at`); saat cap tercapai match selesai dengan winner berdasarkan ranking pemain `alive`. Tidak ada expiry berbasis "tanpa aktivitas" karena timer sudah absolut dan pemain AFK tereliminasi oleh deadline turn; batas absolut hanya untuk match yang benar-benar ditinggalkan semua orang.
 - `finished`/`abandoned` room: pertahankan 60 menit untuk hasil, lalu boleh dihapus.
 - Detail room/match/turn/word: hapus setelah 7 hari; `bp_player_stats` tetap.
 - Cleanup dijalankan secara lazy dan probabilistik (contoh 1 dari 20 request create/join/start), bukan pada setiap poll:
-  - untuk room `playing` yang melewati `match.expires_at`, jalankan `expire_match` (match `abandoned`, turn aktif dihentikan) sebelum menandai room;
+  - untuk room `playing` yang melewati `match.expires_at`, jalankan `expire_match` (match selesai dengan winner dari ranking `alive`, turn aktif dihentikan) sebelum menandai room;
   - tandai room `expired` jika melewati batas;
   - hapus maksimum 20 room lama per sweep dengan cascade;
   - jangan hapus `bp_player_stats`.
@@ -1046,9 +1047,14 @@ expire_match:
   if match.status == 'playing':
       if current turn still 'active':
           mark turn 'expired', resolution = 'match_end', resolved_at = now
-      mark match 'abandoned', all alive players 'eliminated' dengan
-        lives_remaining = 0, placement = NULL, reason = 'abandoned'
-      mark room 'abandoned', expires_at = now + retention
+      if alive players exist:
+          rank alive by lives_remaining DESC, words_valid DESC, seat_no ASC
+          rank 1 -> 'winner', placement = 1
+          others -> 'eliminated', lives_remaining = 0, placement = 2..N, reason = 'timeout'
+          mark match 'finished', winner_player_id = rank 1, finished_at = now
+          update stats; mark room 'finished', expires_at = now + retention
+      else:
+          mark match/room 'abandoned' (fallback)
       bump state_version
   commit
 ```
@@ -1172,7 +1178,7 @@ return [
 
 - `enabled = true` berarti mode **PUBLIC** tanpa allowlist; `controlled_test.enabled = false` menjaga blok QA tetap tertutup. Page controller dan API controller tetap memeriksa akses, cookie guest, CSRF, otorisasi, dan rate limit.
 - `max_active_rooms` dihitung dari `bp_rooms.status IN ('waiting','playing')`; create ditolak `503` jika penuh. Nilai peluncuran 2; jangan naikkan ke 5 tanpa pengukuran hits dan entry process.
-- `max_match_seconds` adalah batas absolut untuk mencegah match menggantung dan menghabiskan hits.
+- `max_match_seconds` (default 3600 / 60 menit) adalah batas absolut untuk mencegah match menggantung dan menghabiskan hits; saat tercapai, pemain `alive` diperingkat dan match selesai dengan winner (bukan `abandoned`).
 - `lexicon_max_words` adalah guard build-time, bukan runtime; nilainya tidak memengaruhi query.
 - `handoff_ms` wajib `0`: turn setelah turn pertama langsung masuk fase menjawab. Countdown hanya diberikan pada turn 1 (`ready_at = created_at + countdown_ms`).
 - Invariant yang harus divalidasi saat startup: `handoff_ms === 0`, `countdown_ms >= 0`, `fuse_min_ms > 0`, `fuse_max_ms >= fuse_min_ms`, `network_grace_ms >= 0`, `lives.default` 1–10, `2 <= min_players_to_start <= max_players_per_room <= 8`, dan threshold prompt non-negatif. Jika dilanggar, fail fast di environment non-production.

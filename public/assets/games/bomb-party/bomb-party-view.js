@@ -526,6 +526,7 @@ export function createArenaView(root) {
         arenaGrid: qs(root, '[data-bp-arena-grid]'),
         turnNo: qs(root, '[data-bp-turn-no]'),
         alive: qs(root, '[data-bp-alive]'),
+        streak: qs(root, '[data-bp-streak]'),
         turn: qs(root, '[data-bp-turn]'),
         stage: qs(root, '[data-bp-stage]'),
         turnAvatar: qs(root, '[data-bp-turn-avatar]'),
@@ -636,6 +637,10 @@ export function createArenaView(root) {
     let fxTimeout = null;
     let liveTimingKey = '';
     let timingMeta = { turnKey: null, phase: null };
+    let warningTurnKey = '';
+    let lastWarningSecond = null;
+    let explodedTurnKey = '';
+    let lastExplosionAt = 0;
     let turnAvatarKey = '';
     let autoFocusTurnKey = '';
     let pendingRematch = null;
@@ -714,7 +719,12 @@ export function createArenaView(root) {
         if (kind === 'go') {
             BombPartySound.countdownGo();
         } else if (kind === 'boom') {
-            BombPartySound.bombExplode();
+            // The timeout explosion already fired on the local fuse expiry;
+            // avoid doubling it when the server confirms elimination a poll later.
+            if (Date.now() - lastExplosionAt > 2500) {
+                lastExplosionAt = Date.now();
+                BombPartySound.bombExplode();
+            }
         } else if (kind === 'life') {
             BombPartySound.lifeLost();
         }
@@ -1101,13 +1111,26 @@ export function createArenaView(root) {
 
         const danger = phase === 'answering' && ratio <= 0.3;
         const critical = phase === 'answering' && ratio <= 0.12;
+        const turnKey = `${match?.id ?? 0}:${match?.turn_id ?? 0}`;
 
-        // Fuse warning sound when critical
-        if (critical && !el.bomb.dataset.criticalWarned) {
-            el.bomb.dataset.criticalWarned = 'true';
-            BombPartySound.fuseWarning();
-        } else if (!critical) {
-            el.bomb.dataset.criticalWarned = 'false';
+        if (phase === 'answering') {
+            if (warningTurnKey !== turnKey) {
+                warningTurnKey = turnKey;
+                lastWarningSecond = null;
+            }
+            // Countdown warning: tick once per second for the last 5 seconds,
+            // switching to a sharper urgent tick for the final 2 seconds.
+            if (remaining <= 5000) {
+                const second = Math.max(1, Math.ceil(remaining / 1000));
+                if (lastWarningSecond !== second) {
+                    lastWarningSecond = second;
+                    BombPartySound.fuseTick(remaining <= 2000);
+                }
+            }
+        } else if (phase === 'expired' && explodedTurnKey !== turnKey) {
+            explodedTurnKey = turnKey;
+            lastExplosionAt = Date.now();
+            BombPartySound.bombExplode();
         }
 
         if (el.stage) {
@@ -1595,6 +1618,10 @@ export function createArenaView(root) {
         rematchDeadlineMs = 0;
         liveTimingKey = '';
         timingMeta = { turnKey: null, phase: null };
+        warningTurnKey = '';
+        lastWarningSecond = null;
+        explodedTurnKey = '';
+        lastExplosionAt = 0;
         turnAvatarKey = '';
         autoFocusTurnKey = '';
         lastMatchId = null;
@@ -1692,6 +1719,11 @@ export function createArenaView(root) {
             el.arenaCode.textContent = room.code || '------';
             el.turnNo.textContent = match && match.turn_no ? `Turn ${match.turn_no}` : 'Turn —';
             el.alive.textContent = match ? `${match.alive_count} alive` : '0 alive';
+            if (el.streak) {
+                const streak = match && match.status === 'playing' ? (Number(match.current_streak) || 0) : 0;
+                el.streak.hidden = streak < 1;
+                el.streak.textContent = streak >= 1 ? `Streak ×${streak}` : '';
+            }
 
             const snapshot = buildSnapshot(state);
             applyTransitions(previousSnapshot, snapshot, state);

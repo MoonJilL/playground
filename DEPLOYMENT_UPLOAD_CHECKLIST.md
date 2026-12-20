@@ -322,3 +322,15 @@ Ringkasan aktual setelah eksekusi produksi (menggantikan status R3.1 di atas unt
 
 **Status:** Selesai untuk lingkup deployment R3.5. Tidak ada perubahan database lain di luar
 upgrade/seed/row game yang disetujui dan pembersihan room uji.
+
+---
+
+## 10. Bomb Party audio + streak fuse deployment (2026-12-20)
+
+| Item | Hasil |
+|---|---|
+| Perubahan | Fuse berikutnya memendek `streak * 1500 ms` (batas bawah 6000 ms) berdasarkan jawaban benar berturut-turut (`streak_step_ms`, `streak_min_fuse_ms`); client memutar tik peringatan tiap detik pada 5 detik terakhir (lebih tajam 2 detik terakhir) dan efek ledakan saat waktu habis, tetap menghormati `prefers-reduced-motion`; chip streak tampil di arena. |
+| File production | `app/Helpers/BombPartyConfig.php`, `app/Models/BombPartyMatchModel.php`, `config/bomb_party.php`, `public/assets/games/bomb-party/{bomb-party-sound.js,bomb-party-view.js,game.css,game.js,bomb-party-client.js}`, `views/games/bomb-party.php` |
+| Upload | `bp-audio-streak.zip` (58,461 B, SHA-256 `022935ABC59E26A8CD7DC8F9B4AB011B3D4BB6A2B174754077789569EB19F17C`), 9 entri dengan path folder, diekstrak via File Manager Upload & Unzip ke `/htdocs` |
+| Verifikasi | Play page production memuat `data-bp-streak`, teks aturan streak, `game.css` chip streak, `bomb-party-view.js` `current_streak`/`fuseTick`, `bomb-party-sound.js` `playExplosion`/`fuseTick`; reload tanpa error console/PHP; tidak ada room atau data pemain yang disentuh. |
+| Catatan | Upload pertama sempat mengekstrak 9 file ke root `/htdocs` karena zip kehilangan struktur folder; 9 file root tersebut langsung dihapus lewat File Manager sebelum upload zip berstruktur yang benar. Tidak ada file root lain yang berubah. |

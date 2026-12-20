@@ -241,6 +241,13 @@
     min-width: 0;
 }
 
+.bp-room-list__tools {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-left: auto;
+}
+
 .bp-room-list__count {
     display: inline-flex;
     align-items: center;
@@ -933,6 +940,15 @@
 .bp-arena__chip--alive {
     background: linear-gradient(180deg, #2a6b5c 0%, #17463c 100%);
     color: #d9fff3;
+}
+
+.bp-arena__chip--streak {
+    background: linear-gradient(180deg, #ff7a45 0%, #c02a1d 100%);
+    color: #fff3e8;
+}
+
+.bp-arena__chip[hidden] {
+    display: none;
 }
 
 /* --------------------------------------------------------------------------

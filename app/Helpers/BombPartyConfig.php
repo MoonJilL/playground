@@ -16,6 +16,7 @@ use RuntimeException;
  *   phase immediately (ready_at = created_at);
  * - countdown_ms >= 0 (first-turn countdown before the fuse starts);
  * - fuse_min_ms > 0 and fuse_max_ms >= fuse_min_ms;
+ * - streak_step_ms >= 0 and 0 < streak_min_fuse_ms <= fuse_min_ms;
  * - network_grace_ms >= 0;
  * - lives.default is an integer between 1 and 10;
  * - 2 <= min_players_to_start <= max_players_per_room <= 8;
@@ -196,6 +197,8 @@ final class BombPartyConfig
         $countdown = (int) ($config['timer']['countdown_ms'] ?? -1);
         $fuseMin = (int) ($config['timer']['fuse_min_ms'] ?? 0);
         $fuseMax = (int) ($config['timer']['fuse_max_ms'] ?? 0);
+        $streakStep = (int) ($config['timer']['streak_step_ms'] ?? -1);
+        $streakMin = (int) ($config['timer']['streak_min_fuse_ms'] ?? 0);
         $grace = (int) ($config['timer']['network_grace_ms'] ?? -1);
         $lives = (int) ($config['lives']['default'] ?? 0);
 
@@ -211,6 +214,12 @@ final class BombPartyConfig
 
         if ($fuseMin <= 0 || $fuseMax < $fuseMin) {
             throw new RuntimeException('Bomb Party invariant failed: fuse_max_ms must be >= fuse_min_ms > 0.');
+        }
+
+        if ($streakStep < 0 || $streakMin <= 0 || $streakMin > $fuseMin) {
+            throw new RuntimeException(
+                'Bomb Party invariant failed: streak_step_ms must be >= 0 and 0 < streak_min_fuse_ms <= fuse_min_ms.'
+            );
         }
 
         if ($grace < 0) {

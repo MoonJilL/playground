@@ -1,6 +1,10 @@
 /**
  * Bomb Party sound effects using Web Audio API (no external files).
  * Minimal, non-blocking, respects prefers-reduced-motion.
+ *
+ * The audio context is created lazily and resumed on the first user gesture
+ * (starting a match, submitting a word), so mobile browsers allow playback
+ * when the fuse starts ticking.
  */
 const BombPartySound = (function() {
     let ctx = null;
@@ -11,7 +15,13 @@ const BombPartySound = (function() {
         if (ctx) return;
         try {
             ctx = new (window.AudioContext || window.webkitAudioContext)();
-            reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+            reducedMotion = motionQuery.matches;
+            if (typeof motionQuery.addEventListener === 'function') {
+                motionQuery.addEventListener('change', (event) => {
+                    reducedMotion = event.matches;
+                });
+            }
         } catch (_) {
             enabled = false;
         }
@@ -22,10 +32,16 @@ const BombPartySound = (function() {
         return ctx;
     }
 
+    function resumeContext(c) {
+        if (c.state === 'suspended') {
+            c.resume().catch(() => {});
+        }
+    }
+
     function playTone(freq, duration, type = 'square', volume = 0.12) {
         const c = ensureCtx();
         if (!c || reducedMotion) return;
-        if (c.state === 'suspended') c.resume().catch(() => {});
+        resumeContext(c);
         const osc = c.createOscillator();
         const gain = c.createGain();
         osc.type = type;
@@ -40,7 +56,7 @@ const BombPartySound = (function() {
     function playChord(freqs, duration, type = 'sine', volume = 0.08) {
         const c = ensureCtx();
         if (!c || reducedMotion) return;
-        if (c.state === 'suspended') c.resume().catch(() => {});
+        resumeContext(c);
         freqs.forEach(f => {
             const osc = c.createOscillator();
             const gain = c.createGain();
@@ -52,6 +68,55 @@ const BombPartySound = (function() {
             osc.start();
             osc.stop(c.currentTime + duration);
         });
+    }
+
+    /**
+     * Noise burst + low sine sweep for a punchy bomb explosion.
+     * Falls back gracefully when AudioBuffer creation is unavailable.
+     */
+    function playExplosion() {
+        const c = ensureCtx();
+        if (!c || reducedMotion) return;
+        resumeContext(c);
+        const now = c.currentTime;
+
+        try {
+            const length = Math.max(1, Math.floor(c.sampleRate * 0.45));
+            const buffer = c.createBuffer(1, length, c.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < length; i++) {
+                const decay = 1 - (i / length);
+                data[i] = (Math.random() * 2 - 1) * decay * decay;
+            }
+            const src = c.createBufferSource();
+            src.buffer = buffer;
+
+            const filter = c.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(1400, now);
+            filter.frequency.exponentialRampToValueAtTime(120, now + 0.42);
+
+            const noiseGain = c.createGain();
+            noiseGain.gain.setValueAtTime(0.3, now);
+            noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+            src.connect(filter).connect(noiseGain).connect(c.destination);
+            src.start(now);
+            src.stop(now + 0.45);
+        } catch (_) {
+            // Ignore and rely on the low sweep below.
+        }
+
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(150, now);
+        osc.frequency.exponentialRampToValueAtTime(38, now + 0.45);
+        gain.gain.setValueAtTime(0.28, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+        osc.connect(gain).connect(c.destination);
+        osc.start(now);
+        osc.stop(now + 0.5);
     }
 
     // Sound events
@@ -73,8 +138,15 @@ const BombPartySound = (function() {
         turnStart() { playTone(440, 0.1, 'sine', 0.06); },              // A4
         matchWin() { playChord([659.25, 880, 1046.5, 1318.51], 0.6, 'sine', 0.07); }, // E5 A5 C6 E6
         matchLose() { playChord([196, 146.83], 0.5, 'sawtooth', 0.08); }, // G3 D3
-        bombExplode() { playTone(80, 0.4, 'sawtooth', 0.15); },
-        fuseWarning() { playTone(110, 0.15, 'square', 0.12); },         // A2
+        bombExplode() { playExplosion(); },
+        fuseTick(urgent = false) {
+            if (urgent) {
+                playTone(1046.5, 0.07, 'square', 0.11); // C6 urgent
+            } else {
+                playTone(659.25, 0.05, 'square', 0.075); // E5 tick
+            }
+        },
+        fuseWarning() { this.fuseTick(true); },
         rematch() { playChord([523.25, 659.25, 783.99, 1046.5], 0.4, 'sine', 0.07); },
     };
 })();

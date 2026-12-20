@@ -256,7 +256,7 @@ Implementasi multiplayer Phase 4.9a–4.9d + remediasi Phase 9E-2 + R1/R2 (PUBLI
 |---|---|---|
 | `bp_rooms` | `code` CHAR(6) unique, `host_player_id` FK, `status`, `language` (default `id`), `rematch_expires_at`, `state_version`, `expires_at` | Room 6 digit; `active_match_id` adalah referensi logis tanpa FK; `language` menyimpan `id`/`en`; `rematch_expires_at` (Phase 4.9d) NULL tanpa permintaan rematch |
 | `bp_room_players` | unique `(room_id, player_id)`, unique `(room_id, seat_no)`, `role`, `status`, `ready` | Seat 0–7; spectator `seat_no = NULL`; `ready` untuk lobby |
-| `bp_matches` | `room_id` FK, `status`, `current_turn_id` (logis), `current_player_id`, `winner_player_id`, `settings_json`, `expires_at` | Batas absolut match 15 menit |
+| `bp_matches` | `room_id` FK, `status`, `current_turn_id` (logis), `current_player_id`, `winner_player_id`, `settings_json`, `expires_at` | Batas absolut match 60 menit; cap menyelesaikan match dengan winner dari ranking pemain hidup |
 | `bp_match_players` | unique `(match_id, player_id)`, unique `(match_id, seat_no)`, `placement`, `eliminated_reason`, `lives_remaining` | Sumber hasil/placement dan sisa nyawa (default 3; timeout -1; eliminasi saat 0) |
 | `bp_turns` | unique `(match_id, turn_no)`, `status`, `created_at`, `ready_at`, `fuse_ms`, `bomb_deadline_at`, `hard_deadline_at`, `resolution` | Jadwal diisi saat INSERT; tidak pernah di-update |
 | `bp_words` | unique `(match_id, word)`, unique `(turn_id, player_id)`, unique `(player_id, client_action_id)` | Satu kata valid per turn/pemain; idempotensi retry |

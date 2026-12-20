@@ -170,7 +170,7 @@ class BombPartyMatchModel
             }
 
             $settings = $this->settingsSnapshot($room);
-            $expiresAt = BombPartyClock::addSeconds($now, (int) BombPartyConfig::get('match.max_match_seconds', 900));
+            $expiresAt = BombPartyClock::addSeconds($now, (int) BombPartyConfig::get('match.max_match_seconds', 3600));
 
             $stmt = $this->pdo->prepare(
                 'INSERT INTO bp_matches
@@ -305,7 +305,7 @@ class BombPartyMatchModel
                 return ['status' => 'match_not_playing'];
             }
             if ($now >= (string) $match['expires_at']) {
-                $this->abandonMatchLocked($room, $match, $now);
+                $this->finishExpiredMatchLocked($room, $match, $now);
 
                 return ['status' => 'match_expired'];
             }
@@ -452,7 +452,7 @@ class BombPartyMatchModel
                 return ['status' => 'not_playing'];
             }
             if ($now >= (string) $match['expires_at']) {
-                $this->abandonMatchLocked($room, $match, $now);
+                $this->finishExpiredMatchLocked($room, $match, $now);
 
                 return ['status' => 'match_expired'];
             }
@@ -472,7 +472,12 @@ class BombPartyMatchModel
     }
 
     /**
-     * Abandon a match that passed its absolute time limit.
+     * Finish a match that passed its absolute time limit.
+     *
+     * Players still alive are ranked by lives remaining, then valid words
+     * scored, then seat order. The top-ranked player wins; the rest are placed
+     * behind them. This replaces the old silent abandon so a long, healthy
+     * match always ends with a visible winner and a normal rematch flow.
      *
      * @return array<string, mixed>
      */
@@ -489,7 +494,7 @@ class BombPartyMatchModel
                 return ['status' => 'not_playing'];
             }
 
-            $this->abandonMatchLocked($room, $match, $now);
+            $this->finishExpiredMatchLocked($room, $match, $now);
 
             return ['status' => 'match_expired'];
         });
@@ -787,7 +792,7 @@ class BombPartyMatchModel
         }
 
         $settings = $this->settingsSnapshot($room);
-        $expiresAt = BombPartyClock::addSeconds($now, (int) BombPartyConfig::get('match.max_match_seconds', 900));
+        $expiresAt = BombPartyClock::addSeconds($now, (int) BombPartyConfig::get('match.max_match_seconds', 3600));
 
         $stmt = $this->pdo->prepare(
             'INSERT INTO bp_matches
@@ -976,6 +981,9 @@ class BombPartyMatchModel
             'ready_at' => $turn !== null ? BombPartyClock::toIso((string) $turn['ready_at']) : null,
             'bomb_deadline_at' => $turn !== null ? BombPartyClock::toIso((string) $turn['bomb_deadline_at']) : null,
             'fuse_ms' => $turn !== null ? (int) $turn['fuse_ms'] : null,
+            'current_streak' => ($turn !== null && $turn['status'] === 'active' && $currentPlayerId > 0)
+                ? $this->currentStreak($matchId, $currentPlayerId)
+                : 0,
             'starting_lives' => $startingLives,
             'alive_count' => (int) $match['alive_count'],
             'match_expires_at' => BombPartyClock::toIso((string) $match['expires_at']),
@@ -1232,9 +1240,14 @@ class BombPartyMatchModel
         $language = BombPartyLanguage::assertValid($language);
         $fuseMin = (int) BombPartyConfig::get('timer.fuse_min_ms', 15000);
         $fuseMax = (int) BombPartyConfig::get('timer.fuse_max_ms', 28000);
+        $streakStep = max(0, (int) BombPartyConfig::get('timer.streak_step_ms', 1500));
+        $streakMin = max(1, (int) BombPartyConfig::get('timer.streak_min_fuse_ms', 6000));
         $grace = (int) BombPartyConfig::get('timer.network_grace_ms', 500);
 
-        $fuseMs = random_int($fuseMin, $fuseMax);
+        $baseFuseMs = random_int($fuseMin, $fuseMax);
+        $streak = $this->currentStreak($matchId, $playerId);
+        $reduction = min($streak * $streakStep, max(0, $baseFuseMs - $streakMin));
+        $fuseMs = max($streakMin, $baseFuseMs - $reduction);
         $readyAt = BombPartyClock::addMilliseconds($createdAt, $handoffMs);
         $bombDeadline = BombPartyClock::addMilliseconds($readyAt, $fuseMs);
         $hardDeadline = BombPartyClock::addMilliseconds($bombDeadline, $grace);
@@ -1271,6 +1284,35 @@ class BombPartyMatchModel
             'bomb_deadline_at' => $bombDeadline,
             'hard_deadline_at' => $hardDeadline,
         ];
+    }
+
+    /**
+     * Consecutive valid answers by a player in this match, counting back from
+     * their most recent resolved turn. A timeout skips/breaks the streak.
+     */
+    private function currentStreak(int $matchId, int $playerId): int
+    {
+        if ($matchId <= 0 || $playerId <= 0) {
+            return 0;
+        }
+
+        $stmt = $this->pdo->prepare(
+            'SELECT resolution FROM bp_turns
+             WHERE match_id = ? AND player_id = ? AND resolved_at IS NOT NULL
+             ORDER BY turn_no DESC, id DESC
+             LIMIT 1000'
+        );
+        $stmt->execute([$matchId, $playerId]);
+
+        $streak = 0;
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $resolution) {
+            if ((string) $resolution !== 'word') {
+                break;
+            }
+            $streak++;
+        }
+
+        return $streak;
     }
 
     /**
@@ -1394,6 +1436,98 @@ class BombPartyMatchModel
              SET status = \'finished\', expires_at = ?, state_version = state_version + 1
              WHERE id = ?'
         )->execute([BombPartyClock::addSeconds($now, $retention), (int) $room['id']]);
+    }
+
+    /**
+     * Finish a match at its absolute time limit (see expireMatch()).
+     *
+     * The active turn is stopped with resolution `match_end`; alive players
+     * are ranked by lives remaining, then valid words, then seat order. The
+     * winner keeps their remaining lives; runner-ups are marked eliminated
+     * with reason `timeout` and their final placement. If nobody is alive the
+     * match falls back to a plain abandon.
+     *
+     * @param array<string, mixed> $room
+     * @param array<string, mixed> $match
+     */
+    private function finishExpiredMatchLocked(array $room, array $match, string $now): void
+    {
+        $alive = $this->aliveRanking((int) $match['id']);
+        if ($alive === []) {
+            $this->abandonMatchLocked($room, $match, $now);
+
+            return;
+        }
+
+        $turn = $this->lockTurnById((int) ($match['current_turn_id'] ?? 0));
+        if ($turn !== null && $turn['status'] === 'active') {
+            $this->pdo->prepare(
+                'UPDATE bp_turns SET status = \'expired\', resolution = \'match_end\', resolved_at = ?
+                 WHERE id = ? AND status = \'active\''
+            )->execute([$now, (int) $turn['id']]);
+        }
+
+        $winnerId = (int) $alive[0]['player_id'];
+        $winnerStmt = $this->pdo->prepare(
+            'UPDATE bp_match_players
+             SET status = \'winner\', placement = 1
+             WHERE match_id = ? AND player_id = ?'
+        );
+        $runnerUpStmt = $this->pdo->prepare(
+            'UPDATE bp_match_players
+             SET status = \'eliminated\', placement = ?, eliminated_reason = \'timeout\',
+                 lives_remaining = 0, eliminated_at = ?
+             WHERE match_id = ? AND player_id = ? AND status = \'alive\''
+        );
+        $runnerUpRoomStmt = $this->pdo->prepare(
+            'UPDATE bp_room_players SET status = \'eliminated\'
+             WHERE room_id = ? AND player_id = ? AND status <> \'left\''
+        );
+
+        foreach ($alive as $index => $row) {
+            $playerId = (int) $row['player_id'];
+            if ($index === 0) {
+                $winnerStmt->execute([(int) $match['id'], $playerId]);
+            } else {
+                $runnerUpStmt->execute([$index + 1, $now, (int) $match['id'], $playerId]);
+                $runnerUpRoomStmt->execute([(int) $room['id'], $playerId]);
+            }
+        }
+
+        $this->pdo->prepare(
+            'UPDATE bp_matches
+             SET status = \'finished\', alive_count = 1, winner_player_id = ?, finished_at = ?,
+                 current_turn_id = NULL, current_player_id = NULL
+             WHERE id = ?'
+        )->execute([$winnerId, $now, (int) $match['id']]);
+
+        $this->updateStats((int) $match['id'], $now);
+
+        $retention = (int) BombPartyConfig::get('room.finished_retention_seconds', 3600);
+        $this->pdo->prepare(
+            'UPDATE bp_rooms
+             SET status = \'finished\', expires_at = ?, state_version = state_version + 1
+             WHERE id = ?'
+        )->execute([BombPartyClock::addSeconds($now, $retention), (int) $room['id']]);
+    }
+
+    /**
+     * Alive participants of a match ordered for a time-limit finish:
+     * most lives remaining, then most valid words, then seat order.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function aliveRanking(int $matchId): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT player_id, seat_no, lives_remaining, words_valid
+             FROM bp_match_players
+             WHERE match_id = ? AND status = \'alive\'
+             ORDER BY lives_remaining DESC, words_valid DESC, seat_no ASC'
+        );
+        $stmt->execute([$matchId]);
+
+        return $stmt->fetchAll();
     }
 
     /**
@@ -1690,7 +1824,7 @@ class BombPartyMatchModel
             'fuse_max_ms' => (int) BombPartyConfig::get('timer.fuse_max_ms', 28000),
             'network_grace_ms' => (int) BombPartyConfig::get('timer.network_grace_ms', 500),
             'starting_lives' => BombPartyConfig::startingLives(),
-            'max_match_seconds' => (int) BombPartyConfig::get('match.max_match_seconds', 900),
+            'max_match_seconds' => (int) BombPartyConfig::get('match.max_match_seconds', 3600),
             'language' => BombPartyLanguage::assertValid((string) ($room['language'] ?? BombPartyLanguage::DEFAULT)),
         ];
     }
